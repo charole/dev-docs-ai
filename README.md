@@ -46,6 +46,8 @@ This `Turborepo` already configured useful commands for all your apps and packag
 
 #### Build
 
+- Turborepo 사용 시 @repo로 받은 다른 패키지의 아이템들의 경로를 찾지 못하는 경우가 있음. 경로 관련 이슈가 발생하면 build 실행하여 해당 경로의 패키지들을 빌드해주면 정상적으로 패키지 인식됨
+
 ```bash
 # Will build all the app & packages with the supported `build` script.
 pnpm run build
