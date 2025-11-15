@@ -3,11 +3,28 @@
   "globalDependencies": ["**/.env.*local"],
   "tasks": {
     "dev": {
+      "dependsOn": ["^build:dev"],
       "cache": false,
       "persistent": true
     },
+    "dev:styles": {
+      "dependsOn": ["^dev:styles"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "persistent": true
+    },
+    "dev:components": {
+      "dependsOn": ["^dev:components"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "persistent": true
+    },
+    "build:dev": {
+      "dependsOn": ["^build:dev"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"]
+    },
     "build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },
     "lint": {},

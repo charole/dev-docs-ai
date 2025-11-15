@@ -6,8 +6,11 @@
   "author": "",
   "license": "UNLICENSED",
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "turbo run dev --parallel",
     "build": "turbo run build",
+    "build:dev": "turbo run build:dev",
+    "dev:styles": "turbo run dev:styles",
+    "dev:components": "turbo run dev:components",
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
     "lint": "turbo run lint",
