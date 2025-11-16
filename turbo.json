@@ -1,5 +1,18 @@
 {
   "$schema": "https://turborepo.com/schema.json",
+  "globalEnv": [
+    "DATABASE_HOST",
+    "DATABASE_PORT",
+    "DATABASE_USER",
+    "DATABASE_PASSWORD",
+    "DATABASE_NAME",
+    "OPENAI_API_KEY",
+    "PINECONE_API_KEY",
+    "PINECONE_INDEX",
+    "PINECONE_ENVIRONMENT",
+    "PORT",
+    "NODE_ENV"
+  ],
   "globalDependencies": ["**/.env.*local"],
   "tasks": {
     "dev": {
