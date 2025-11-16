@@ -11,6 +11,11 @@ export class CrawlerController {
     return this.crawlerService.getAllLibraries();
   }
 
+  @Get('stats')
+  async getDocumentStats(@Query('libraryId') libraryId?: string) {
+    return this.crawlerService.getDocumentStats(libraryId);
+  }
+
   @Get('libraries/:id')
   async getLibrary(@Param('id') id: string) {
     return this.crawlerService.getLibrary(id);

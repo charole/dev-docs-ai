@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as cheerio from 'cheerio';
-import puppeteer, { Browser } from 'puppeteer';
+import puppeteer, { Browser, Page } from 'puppeteer';
+import type { AnyNode } from 'domhandler';
 import {
   Library,
   Document,
@@ -24,6 +25,15 @@ interface CrawlResult {
   };
 }
 
+interface CrawlConfig {
+  baseUrl: string;
+  patterns: string[];
+  excludePatterns?: string[];
+  maxDepth?: number;
+  maxPages?: number;
+  sitemapUrl?: string;
+}
+
 @Injectable()
 export class CrawlerService {
   private readonly logger = new Logger(CrawlerService.name);
@@ -42,7 +52,13 @@ export class CrawlerService {
     if (!this.browser) {
       this.browser = await puppeteer.launch({
         headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-accelerated-2d-canvas',
+          '--disable-gpu',
+        ],
       });
     }
     return this.browser;
@@ -130,18 +146,39 @@ export class CrawlerService {
       });
 
       const browser = await this.initBrowser();
-      const crawlConfig = library.crawlConfig;
+      const crawlConfig = library.crawlConfig as CrawlConfig;
 
       if (!crawlConfig) {
         throw new Error('No crawl config found for library');
       }
 
-      const urlsToCrawl = await this.discoverUrls(
+      this.logger.log(`Starting URL discovery for ${library.name}...`);
+
+      // 1. 사이트맵에서 URL 수집
+      let urlsToCrawl: string[] = [];
+
+      if (crawlConfig.sitemapUrl) {
+        const sitemapUrls = await this.fetchSitemapUrls(crawlConfig.sitemapUrl);
+        urlsToCrawl.push(...sitemapUrls);
+        this.logger.log(`Found ${sitemapUrls.length} URLs from sitemap`);
+      }
+
+      // 2. 네비게이션 및 재귀 탐색으로 URL 수집
+      const discoveredUrls = await this.discoverUrlsAdvanced(
         browser,
-        crawlConfig.baseUrl,
+        crawlConfig,
+        library.name,
+      );
+      urlsToCrawl.push(...discoveredUrls);
+
+      // 중복 제거 및 필터링
+      urlsToCrawl = this.filterAndDeduplicateUrls(
+        urlsToCrawl,
         crawlConfig.patterns,
         crawlConfig.excludePatterns,
       );
+
+      this.logger.log(`Total URLs to crawl: ${urlsToCrawl.length}`);
 
       await this.crawlJobRepository.update(jobId, {
         totalPages: urlsToCrawl.length,
@@ -150,8 +187,11 @@ export class CrawlerService {
       const crawledUrls: string[] = [];
       const failedUrls: { url: string; error: string }[] = [];
 
-      for (const url of urlsToCrawl) {
+      for (let i = 0; i < urlsToCrawl.length; i++) {
+        const url = urlsToCrawl[i];
         try {
+          this.logger.log(`Crawling [${i + 1}/${urlsToCrawl.length}]: ${url}`);
+
           const result = await this.crawlPage(browser, url, library.name);
 
           // Save or update document
@@ -180,8 +220,8 @@ export class CrawlerService {
             crawledUrls,
           });
 
-          // Rate limiting
-          await this.delay(1000);
+          // Rate limiting - 서버 부하 방지
+          await this.delay(800);
         } catch (error) {
           const errorMessage =
             error instanceof Error ? error.message : 'Unknown error';
@@ -201,6 +241,10 @@ export class CrawlerService {
         crawledUrls,
         failedUrls,
       });
+
+      this.logger.log(
+        `Crawl job completed: ${crawledUrls.length} pages crawled, ${failedUrls.length} failed`,
+      );
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Unknown error';
@@ -209,60 +253,139 @@ export class CrawlerService {
         errorMessage,
         completedAt: new Date(),
       });
+      this.logger.error(`Crawl job failed: ${errorMessage}`);
     }
   }
 
-  private async discoverUrls(
+  /**
+   * sitemap.xml에서 URL 목록 가져오기
+   */
+  private async fetchSitemapUrls(sitemapUrl: string): Promise<string[]> {
+    try {
+      const response = await fetch(sitemapUrl);
+      const text = await response.text();
+      const $ = cheerio.load(text, { xmlMode: true });
+
+      const urls: string[] = [];
+      $('url > loc').each((_, el) => {
+        const url = $(el).text().trim();
+        if (url) urls.push(url);
+      });
+
+      // 중첩 사이트맵 URL 수집
+      const nestedSitemapUrls: string[] = [];
+      $('sitemap > loc').each((_, el) => {
+        const nestedUrl = $(el).text().trim();
+        if (nestedUrl) nestedSitemapUrls.push(nestedUrl);
+      });
+
+      // 중첩 사이트맵 처리
+      for (const nestedSitemapUrl of nestedSitemapUrls) {
+        const nestedUrls = await this.fetchSitemapUrls(nestedSitemapUrl);
+        urls.push(...nestedUrls);
+      }
+
+      return urls;
+    } catch {
+      this.logger.warn(`Failed to fetch sitemap: ${sitemapUrl}`);
+      return [];
+    }
+  }
+
+  /**
+   * 고급 URL 탐색 - 네비게이션 메뉴 + 재귀 탐색
+   */
+  private async discoverUrlsAdvanced(
     browser: Browser,
-    baseUrl: string,
-    patterns: string[],
-    excludePatterns?: string[],
+    config: CrawlConfig,
+    libraryName: string,
   ): Promise<string[]> {
     const page = await browser.newPage();
     const discoveredUrls = new Set<string>();
     const visited = new Set<string>();
-    const queue = [baseUrl];
+    const queue: { url: string; depth: number }[] = [
+      { url: config.baseUrl, depth: 0 },
+    ];
+
+    const maxDepth = config.maxDepth ?? 5;
+    const maxPages = config.maxPages ?? 1000;
+
+    // User agent 설정
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    );
 
     try {
-      while (queue.length > 0 && discoveredUrls.size < 500) {
-        const url = queue.shift()!;
-        if (visited.has(url)) continue;
+      // 먼저 메인 페이지에서 네비게이션 메뉴 URL 추출
+      this.logger.log('Extracting navigation menu URLs...');
+      await page.goto(config.baseUrl, {
+        waitUntil: 'networkidle2',
+        timeout: 60000,
+      });
+
+      const navUrls = await this.extractNavigationUrls(page, libraryName);
+      for (const url of navUrls) {
+        const normalized = this.normalizeUrl(url);
+        if (!visited.has(normalized)) {
+          discoveredUrls.add(normalized);
+          queue.push({ url: normalized, depth: 1 });
+        }
+      }
+      this.logger.log(`Found ${navUrls.length} URLs from navigation`);
+
+      // BFS로 페이지 탐색
+      while (queue.length > 0 && discoveredUrls.size < maxPages) {
+        const item = queue.shift();
+        if (!item) break;
+
+        const { url, depth } = item;
+        if (visited.has(url) || depth > maxDepth) continue;
         visited.add(url);
 
         try {
-          await page.goto(url, { waitUntil: 'networkidle0', timeout: 30000 });
+          await page.goto(url, {
+            waitUntil: 'domcontentloaded',
+            timeout: 30000,
+          });
+
+          // 페이지 내 링크 추출
           const links = await page.$$eval('a[href]', (anchors) =>
             anchors
               .map((a) => a.href)
-              .filter((href) => href.startsWith('http')),
+              .filter((href) => href.startsWith('http') && !href.includes('#')),
           );
 
           for (const link of links) {
             const normalizedLink = this.normalizeUrl(link);
 
-            // Check if link matches patterns
-            const matchesPattern = patterns.some((pattern) => {
-              const regex = new RegExp(pattern);
-              return regex.test(normalizedLink);
-            });
-
-            // Check if link should be excluded
-            const shouldExclude = excludePatterns?.some((pattern) => {
-              const regex = new RegExp(pattern);
-              return regex.test(normalizedLink);
-            });
-
             if (
-              matchesPattern &&
-              !shouldExclude &&
-              !visited.has(normalizedLink)
+              !visited.has(normalizedLink) &&
+              !discoveredUrls.has(normalizedLink)
             ) {
-              discoveredUrls.add(normalizedLink);
-              queue.push(normalizedLink);
+              // URL 패턴 매칭 확인
+              const matchesPattern = config.patterns.some((pattern) => {
+                const regex = new RegExp(pattern);
+                return regex.test(normalizedLink);
+              });
+
+              const shouldExclude = config.excludePatterns?.some((pattern) => {
+                const regex = new RegExp(pattern);
+                return regex.test(normalizedLink);
+              });
+
+              if (matchesPattern && !shouldExclude) {
+                discoveredUrls.add(normalizedLink);
+                if (depth < maxDepth) {
+                  queue.push({ url: normalizedLink, depth: depth + 1 });
+                }
+              }
             }
           }
+
+          // 너무 빠른 요청 방지
+          await this.delay(300);
         } catch {
-          this.logger.warn(`Failed to discover URLs from ${url}`);
+          this.logger.debug(`Failed to discover URLs from ${url}`);
         }
       }
     } finally {
@@ -272,41 +395,171 @@ export class CrawlerService {
     return Array.from(discoveredUrls);
   }
 
+  /**
+   * 네비게이션 메뉴에서 URL 추출 (AG Grid, Highcharts 등 문서 사이트용)
+   */
+  private async extractNavigationUrls(
+    page: Page,
+    libraryName: string,
+  ): Promise<string[]> {
+    const urls: string[] = [];
+
+    try {
+      // AG Grid 문서의 사이드바 네비게이션
+      if (libraryName === 'ag-grid') {
+        const agGridUrls = await page.$$eval(
+          'nav a, .sidebar a, [class*="menu"] a, [class*="nav"] a',
+          (anchors) =>
+            anchors
+              .map((a) => a.href)
+              .filter(
+                (href) =>
+                  href.includes('ag-grid.com') &&
+                  (href.includes('-data-grid') || href.includes('/docs')),
+              ),
+        );
+        urls.push(...agGridUrls);
+      }
+
+      // Highcharts 문서
+      if (libraryName === 'highcharts') {
+        const highchartsUrls = await page.$$eval(
+          'nav a, .sidebar a, [class*="menu"] a',
+          (anchors) =>
+            anchors
+              .map((a) => a.href)
+              .filter(
+                (href) =>
+                  href.includes('highcharts.com') &&
+                  (href.includes('/docs') || href.includes('/api')),
+              ),
+        );
+        urls.push(...highchartsUrls);
+      }
+
+      // 일반적인 문서 사이트의 네비게이션 링크
+      const generalNavUrls = await page.$$eval(
+        'aside a, .toc a, .table-of-contents a, [role="navigation"] a',
+        (anchors) =>
+          anchors.map((a) => a.href).filter((href) => href.startsWith('http')),
+      );
+      urls.push(...generalNavUrls);
+    } catch {
+      this.logger.debug('Failed to extract navigation URLs');
+    }
+
+    return [...new Set(urls)];
+  }
+
+  /**
+   * URL 중복 제거 및 필터링
+   */
+  private filterAndDeduplicateUrls(
+    urls: string[],
+    patterns: string[],
+    excludePatterns?: string[],
+  ): string[] {
+    const uniqueUrls = new Set<string>();
+
+    for (const url of urls) {
+      const normalized = this.normalizeUrl(url);
+
+      // 패턴 매칭 확인
+      const matchesPattern = patterns.some((pattern) => {
+        const regex = new RegExp(pattern);
+        return regex.test(normalized);
+      });
+
+      // 제외 패턴 확인
+      const shouldExclude = excludePatterns?.some((pattern) => {
+        const regex = new RegExp(pattern);
+        return regex.test(normalized);
+      });
+
+      if (matchesPattern && !shouldExclude) {
+        uniqueUrls.add(normalized);
+      }
+    }
+
+    return Array.from(uniqueUrls);
+  }
+
   private async crawlPage(
     browser: Browser,
     url: string,
-    _libraryName: string,
+    libraryName: string,
   ): Promise<CrawlResult> {
     const page = await browser.newPage();
 
+    // User agent 설정
+    await page.setUserAgent(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    );
+
     try {
-      await page.goto(url, { waitUntil: 'networkidle0', timeout: 30000 });
+      await page.goto(url, { waitUntil: 'networkidle2', timeout: 60000 });
+
+      // JS 렌더링 대기
+      await this.delay(1000);
 
       const html = await page.content();
       const $ = cheerio.load(html);
 
-      // Remove unnecessary elements
+      // 불필요한 요소 제거
       $(
-        'script, style, nav, footer, header, aside, .sidebar, .navigation, .ads, .cookie-banner',
+        'script, style, nav, footer, header, .sidebar, .navigation, .ads, .cookie-banner, .feedback, .edit-page, noscript',
       ).remove();
 
-      // Extract title
-      const title =
-        $('h1').first().text().trim() ||
-        $('title').text().trim() ||
-        url.split('/').pop() ||
-        'Untitled';
+      // 라이브러리별 콘텐츠 추출 최적화
+      let title = '';
+      let content = '';
 
-      // Extract main content
-      const mainContent = $(
-        'main, article, .content, .documentation, [role="main"]',
-      ).first();
-      const content = mainContent.length
-        ? mainContent.text()
-        : $('body').text();
-      const cleanContent = this.cleanText(content);
+      if (libraryName === 'ag-grid') {
+        // AG Grid 문서 구조에 맞춤
+        title =
+          $('h1').first().text().trim() ||
+          $('article h1').first().text().trim() ||
+          $('title').text().split('|')[0]?.trim() ||
+          'Untitled';
 
-      // Extract breadcrumb
+        // 메인 콘텐츠 영역
+        const mainContent = $(
+          'article, .doc-content, [class*="documentation"], main',
+        ).first();
+        content = mainContent.length
+          ? this.extractStructuredContent(mainContent, $)
+          : this.extractStructuredContent($('body'), $);
+      } else if (libraryName === 'highcharts') {
+        // Highcharts 문서 구조
+        title =
+          $('h1').first().text().trim() ||
+          $('.doc-title').text().trim() ||
+          $('title').text().split('|')[0]?.trim() ||
+          'Untitled';
+
+        const mainContent = $(
+          '.doc-content, article, main, .documentation',
+        ).first();
+        content = mainContent.length
+          ? this.extractStructuredContent(mainContent, $)
+          : this.extractStructuredContent($('body'), $);
+      } else {
+        // 일반 문서
+        title =
+          $('h1').first().text().trim() ||
+          $('title').text().trim() ||
+          url.split('/').pop() ||
+          'Untitled';
+
+        const mainContent = $(
+          'main, article, .content, .documentation, [role="main"]',
+        ).first();
+        content = mainContent.length
+          ? this.extractStructuredContent(mainContent, $)
+          : this.extractStructuredContent($('body'), $);
+      }
+
+      // 브레드크럼 추출
       const breadcrumb = $(
         '.breadcrumb, .breadcrumbs, nav[aria-label="Breadcrumb"]',
       )
@@ -315,16 +568,18 @@ export class CrawlerService {
         .get()
         .filter(Boolean);
 
-      // Count code examples
-      const codeExamples = $('pre code, .code-block, .highlight').length;
+      // 코드 예시 개수
+      const codeExamples = $(
+        'pre code, .code-block, .highlight, [class*="code"]',
+      ).length;
 
-      // Determine document type
-      const documentType = this.detectDocumentType(url, cleanContent);
+      // 문서 타입 감지
+      const documentType = this.detectDocumentType(url, content);
 
       return {
         url,
         title,
-        content: cleanContent,
+        content,
         rawHtml: html,
         documentType,
         metadata: {
@@ -338,6 +593,71 @@ export class CrawlerService {
     }
   }
 
+  /**
+   * 구조화된 콘텐츠 추출 (헤딩, 코드 블록 보존)
+   */
+  private extractStructuredContent(
+    element: cheerio.Cheerio<AnyNode>,
+    $: cheerio.CheerioAPI,
+  ): string {
+    const parts: string[] = [];
+
+    // 헤딩 추출
+    element.find('h1, h2, h3, h4, h5, h6').each((_, el) => {
+      const level = el.tagName.charAt(1);
+      const text = $(el).text().trim();
+      if (text) {
+        parts.push(`${'#'.repeat(parseInt(level))} ${text}\n`);
+      }
+    });
+
+    // 단락 추출
+    element.find('p').each((_, el) => {
+      const text = $(el).text().trim();
+      if (text && text.length > 10) {
+        parts.push(`${text}\n`);
+      }
+    });
+
+    // 코드 블록 추출
+    element.find('pre code, .highlight, [class*="code"]').each((_, el) => {
+      const code = $(el).text().trim();
+      if (code) {
+        parts.push(`\`\`\`\n${code}\n\`\`\`\n`);
+      }
+    });
+
+    // 리스트 추출
+    element.find('ul li, ol li').each((_, el) => {
+      const text = $(el).text().trim();
+      if (text) {
+        parts.push(`- ${text}\n`);
+      }
+    });
+
+    // 테이블 데이터 추출
+    element.find('table').each((_, table) => {
+      const rows: string[] = [];
+      $(table)
+        .find('tr')
+        .each((_, row) => {
+          const cells = $(row)
+            .find('th, td')
+            .map((_, cell) => $(cell).text().trim())
+            .get();
+          if (cells.length > 0) {
+            rows.push(cells.join(' | '));
+          }
+        });
+      if (rows.length > 0) {
+        parts.push(rows.join('\n') + '\n');
+      }
+    });
+
+    const structured = parts.join('\n');
+    return this.cleanText(structured) || element.text().trim();
+  }
+
   private detectDocumentType(url: string, content: string): DocumentType {
     const urlLower = url.toLowerCase();
     const contentLower = content.toLowerCase();
@@ -347,14 +667,23 @@ export class CrawlerService {
     }
     if (
       urlLower.includes('/tutorial') ||
-      urlLower.includes('/getting-started')
+      urlLower.includes('/getting-started') ||
+      urlLower.includes('/quick-start')
     ) {
       return 'tutorial';
     }
-    if (urlLower.includes('/example') || urlLower.includes('/demo')) {
+    if (
+      urlLower.includes('/example') ||
+      urlLower.includes('/demo') ||
+      urlLower.includes('/sample')
+    ) {
       return 'example';
     }
-    if (urlLower.includes('/changelog') || urlLower.includes('/release')) {
+    if (
+      urlLower.includes('/changelog') ||
+      urlLower.includes('/release') ||
+      urlLower.includes('/whats-new')
+    ) {
       return 'changelog';
     }
     if (urlLower.includes('/migration') || urlLower.includes('/upgrade')) {
@@ -365,11 +694,16 @@ export class CrawlerService {
     }
     if (
       urlLower.includes('/troubleshoot') ||
-      contentLower.includes('common issues')
+      contentLower.includes('common issues') ||
+      contentLower.includes('known issues')
     ) {
       return 'troubleshooting';
     }
-    if (urlLower.includes('/best-practice') || urlLower.includes('/tips')) {
+    if (
+      urlLower.includes('/best-practice') ||
+      urlLower.includes('/tips') ||
+      urlLower.includes('/performance')
+    ) {
       return 'best-practice';
     }
     if (urlLower.includes('/guide') || urlLower.includes('/docs')) {
@@ -383,7 +717,14 @@ export class CrawlerService {
     try {
       const parsed = new URL(url);
       parsed.hash = '';
-      parsed.search = '';
+      // 일부 쿼리 파라미터만 유지 (버전 등)
+      const allowedParams = ['version', 'v', 'framework'];
+      const newParams = new URLSearchParams();
+      allowedParams.forEach((param) => {
+        const value = parsed.searchParams.get(param);
+        if (value) newParams.set(param, value);
+      });
+      parsed.search = newParams.toString() ? `?${newParams.toString()}` : '';
       return parsed.href.replace(/\/$/, '');
     } catch {
       return url;
@@ -394,6 +735,7 @@ export class CrawlerService {
     return text
       .replace(/\s+/g, ' ')
       .replace(/\n{3,}/g, '\n\n')
+      .replace(/\t+/g, ' ')
       .trim();
   }
 
@@ -423,14 +765,25 @@ export class CrawlerService {
         logoUrl: 'https://www.ag-grid.com/images/ag-grid-logo.png',
         crawlConfig: {
           baseUrl: 'https://www.ag-grid.com/react-data-grid/',
+          sitemapUrl: 'https://www.ag-grid.com/sitemap.xml',
           patterns: [
             'ag-grid\\.com/react-data-grid/',
             'ag-grid\\.com/angular-data-grid/',
             'ag-grid\\.com/vue-data-grid/',
             'ag-grid\\.com/javascript-data-grid/',
           ],
-          excludePatterns: ['/blog/', '/license/', '/pricing/'],
-          maxDepth: 3,
+          excludePatterns: [
+            '/blog/',
+            '/license/',
+            '/pricing/',
+            '/videos/',
+            '/example-runner/',
+            '/plunkr/',
+            '\\.pdf$',
+            '\\.zip$',
+          ],
+          maxDepth: 5,
+          maxPages: 2000,
         },
         isActive: true,
       },
@@ -453,9 +806,17 @@ export class CrawlerService {
         logoUrl: 'https://www.highcharts.com/media/logo.svg',
         crawlConfig: {
           baseUrl: 'https://www.highcharts.com/docs/',
+          sitemapUrl: 'https://www.highcharts.com/sitemap.xml',
           patterns: ['highcharts\\.com/docs/', 'api\\.highcharts\\.com/'],
-          excludePatterns: ['/blog/', '/pricing/', '/support/'],
-          maxDepth: 3,
+          excludePatterns: [
+            '/blog/',
+            '/pricing/',
+            '/support/',
+            '/demo/',
+            '\\.pdf$',
+          ],
+          maxDepth: 5,
+          maxPages: 1500,
         },
         isActive: true,
       },
@@ -467,13 +828,48 @@ export class CrawlerService {
       let library = await this.libraryRepository.findOne({
         where: { name: libData.name },
       });
-      if (!library) {
+      if (library) {
+        // 기존 라이브러리 업데이트
+        await this.libraryRepository.update(library.id, libData);
+        library = await this.libraryRepository.findOne({
+          where: { id: library.id },
+        });
+      } else {
         library = this.libraryRepository.create(libData);
         library = await this.libraryRepository.save(library);
       }
-      savedLibraries.push(library);
+      if (library) savedLibraries.push(library);
     }
 
     return savedLibraries;
+  }
+
+  // 문서 통계 조회
+  async getDocumentStats(libraryId?: string): Promise<{
+    total: number;
+    vectorized: number;
+    byType: Record<string, number>;
+  }> {
+    const where = libraryId ? { libraryId } : {};
+
+    const total = await this.documentRepository.count({ where });
+    const vectorized = await this.documentRepository.count({
+      where: { ...where, isVectorized: true },
+    });
+
+    const byTypeRaw = await this.documentRepository
+      .createQueryBuilder('doc')
+      .select('doc.documentType', 'type')
+      .addSelect('COUNT(*)', 'count')
+      .where(libraryId ? 'doc.libraryId = :libraryId' : '1=1', { libraryId })
+      .groupBy('doc.documentType')
+      .getRawMany();
+
+    const byType: Record<string, number> = {};
+    byTypeRaw.forEach((row) => {
+      byType[row.type] = parseInt(row.count);
+    });
+
+    return { total, vectorized, byType };
   }
 }
