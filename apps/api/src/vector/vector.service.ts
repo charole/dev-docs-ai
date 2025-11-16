@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Pinecone, Index, RecordMetadata } from '@pinecone-database/pinecone';
 import { OpenAIEmbeddings } from '@langchain/openai';
-import { RecursiveCharacterTextSplitter } from 'langchain/text_splitter';
+import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import { Document as LangDocument } from '@langchain/core/documents';
 import { Document, Library } from '../database/entities';
 
@@ -64,9 +64,10 @@ export class VectorService implements OnModuleInit {
         apiKey: this.configService.get<string>('pinecone.apiKey') || '',
       });
 
-      const indexName = this.configService.get<string>('pinecone.index') || 'doc-assistant';
+      const indexName =
+        this.configService.get<string>('pinecone.index') || 'doc-assistant';
       this.index = this.pinecone.index<VectorMetadata>(indexName);
-      
+
       this.logger.log(`Connected to Pinecone index: ${indexName}`);
     } catch (error) {
       this.logger.error('Failed to connect to Pinecone', error);
@@ -134,11 +135,15 @@ export class VectorService implements OnModuleInit {
       chunkCount: chunks.length,
     });
 
-    this.logger.log(`Vectorized document ${documentId}: ${chunks.length} chunks`);
+    this.logger.log(
+      `Vectorized document ${documentId}: ${chunks.length} chunks`,
+    );
     return chunks.length;
   }
 
-  async vectorizeAllDocuments(libraryId?: string): Promise<{ total: number; vectorized: number }> {
+  async vectorizeAllDocuments(
+    libraryId?: string,
+  ): Promise<{ total: number; vectorized: number }> {
     const where: Record<string, unknown> = { isVectorized: false };
     if (libraryId) {
       where.libraryId = libraryId;
@@ -194,7 +199,8 @@ export class VectorService implements OnModuleInit {
     let matches = results.matches || [];
     if (framework) {
       matches = matches.filter((match) => {
-        const frameworks = (match.metadata?.frameworks as string)?.split(',') || [];
+        const frameworks =
+          (match.metadata?.frameworks as string)?.split(',') || [];
         return frameworks.includes(framework) || frameworks.includes('all');
       });
     }
@@ -213,7 +219,9 @@ export class VectorService implements OnModuleInit {
 
   async deleteDocumentVectors(documentId: string): Promise<void> {
     // Get document to know chunk count
-    const document = await this.documentRepository.findOne({ where: { id: documentId } });
+    const document = await this.documentRepository.findOne({
+      where: { id: documentId },
+    });
     if (!document || !document.chunkCount) return;
 
     // Delete all chunks
@@ -260,4 +268,3 @@ export class VectorService implements OnModuleInit {
     };
   }
 }
-
