@@ -4,8 +4,6 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Send,
   Plus,
-  History,
-  Settings,
   Sparkles,
   Code2,
   GitCompare,
@@ -14,6 +12,8 @@ import {
   ExternalLink,
   Loader2,
   X,
+  Menu,
+  Settings,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -48,6 +48,7 @@ export function ChatInterface({
   const [selectedFramework, setSelectedFramework] = useState<string>('react');
   const [selectedLibrary, setSelectedLibrary] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
+  const [showSidebar, setShowSidebar] = useState(false);
   const [currentSources, setCurrentSources] = useState<StreamEvent['sources']>(
     [],
   );
@@ -79,7 +80,6 @@ export function ChatInterface({
     setIsLoading(true);
     setCurrentSources([]);
 
-    // Create streaming assistant message
     const assistantMessage: Message = {
       id: (Date.now() + 1).toString(),
       role: 'assistant',
@@ -182,6 +182,7 @@ export function ChatInterface({
     setMessages([]);
     setSessionId(undefined);
     setCurrentSources([]);
+    setShowSidebar(false);
   };
 
   const QuickAction = ({
@@ -195,27 +196,37 @@ export function ChatInterface({
   }) => (
     <button
       onClick={() => setInput(prompt)}
-      className="flex items-center gap-3 p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition-all group"
+      className="flex items-center gap-3 p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition-colors text-left"
     >
-      <div className="p-2 rounded-lg bg-[var(--primary-glow)] text-[var(--primary)] group-hover:scale-110 transition-transform">
-        <Icon size={20} />
+      <div className="p-1.5 rounded-md bg-[var(--primary)]/10 text-[var(--primary)]">
+        <Icon size={16} />
       </div>
-      <span className="text-sm font-medium text-[var(--secondary)] group-hover:text-[var(--foreground)]">
-        {label}
-      </span>
+      <span className="text-sm text-[var(--secondary)]">{label}</span>
     </button>
   );
 
   return (
     <div className="flex h-screen bg-[var(--background)]">
+      {/* Mobile Sidebar Overlay */}
+      {showSidebar && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setShowSidebar(false)}
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 border-r border-[var(--border)] flex flex-col">
-        <div className="p-4 border-b border-[var(--border)]">
+      <aside
+        className={`fixed lg:relative inset-y-0 left-0 z-50 w-64 border-r border-[var(--border)] bg-[var(--background)] flex flex-col transform transition-transform lg:transform-none ${
+          showSidebar ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="p-3 border-b border-[var(--border)]">
           <button
             onClick={startNewChat}
-            className="w-full btn btn-secondary flex items-center justify-center gap-2"
+            className="w-full btn btn-secondary flex items-center justify-center gap-2 text-sm"
           >
-            <Plus size={18} />새 대화
+            <Plus size={16} />새 대화
           </button>
         </div>
 
@@ -223,30 +234,38 @@ export function ChatInterface({
           <div className="text-xs font-medium text-[var(--secondary)] px-2 py-2">
             최근 대화
           </div>
-          {/* Chat history would go here */}
-          <div className="text-sm text-[var(--secondary)] text-center py-8">
+          <div className="text-sm text-[var(--secondary)] text-center py-6">
             대화 기록이 없습니다
           </div>
         </div>
 
-        <div className="p-4 border-t border-[var(--border)]">
+        <div className="p-3 border-t border-[var(--border)]">
           <button
-            onClick={() => setShowSettings(!showSettings)}
-            className="w-full btn btn-ghost flex items-center justify-start gap-2"
+            onClick={() => {
+              setShowSettings(true);
+              setShowSidebar(false);
+            }}
+            className="w-full btn btn-ghost flex items-center justify-start gap-2 text-sm"
           >
-            <Settings size={18} />
+            <Settings size={16} />
             설정
           </button>
         </div>
       </aside>
 
       {/* Main Chat Area */}
-      <main className="flex-1 flex flex-col">
+      <main className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <header className="h-14 border-b border-[var(--border)] flex items-center justify-between px-4 glass">
-          <div className="flex items-center gap-4">
-            <h1 className="text-lg font-semibold gradient-text">DevDocs AI</h1>
-            <span className="badge badge-primary">Beta</span>
+        <header className="h-12 border-b border-[var(--border)] flex items-center justify-between px-3 gap-2">
+          <div className="flex items-center gap-2">
+            {/* Mobile menu button */}
+            <button
+              onClick={() => setShowSidebar(true)}
+              className="lg:hidden p-1.5 rounded-md hover:bg-[var(--card)]"
+            >
+              <Menu size={18} />
+            </button>
+            <h1 className="text-sm font-semibold">DevDocs AI</h1>
           </div>
 
           <div className="flex items-center gap-2">
@@ -255,24 +274,24 @@ export function ChatInterface({
               <select
                 value={selectedFramework}
                 onChange={(e) => setSelectedFramework(e.target.value)}
-                className="appearance-none bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-1.5 pr-8 text-sm cursor-pointer hover:border-[var(--primary)] transition-colors"
+                className="appearance-none bg-[var(--card)] border border-[var(--border)] rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-[var(--primary)]/50 transition-colors"
               >
                 <option value="react">React</option>
                 <option value="vue">Vue</option>
                 <option value="angular">Angular</option>
-                <option value="vanilla">Vanilla JS</option>
+                <option value="vanilla">Vanilla</option>
               </select>
-              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[var(--secondary)]" />
+              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none text-[var(--secondary)]" />
             </div>
 
             {/* Library Filter */}
-            <div className="relative">
+            <div className="relative hidden sm:block">
               <select
                 value={selectedLibrary || ''}
                 onChange={(e) =>
                   setSelectedLibrary(e.target.value || undefined)
                 }
-                className="appearance-none bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-1.5 pr-8 text-sm cursor-pointer hover:border-[var(--primary)] transition-colors"
+                className="appearance-none bg-[var(--card)] border border-[var(--border)] rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-[var(--primary)]/50 transition-colors"
               >
                 <option value="">모든 라이브러리</option>
                 {libraries.map((lib) => (
@@ -281,7 +300,7 @@ export function ChatInterface({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[var(--secondary)]" />
+              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none text-[var(--secondary)]" />
             </div>
           </div>
         </header>
@@ -289,85 +308,86 @@ export function ChatInterface({
         {/* Messages Area */}
         <div className="flex-1 overflow-y-auto">
           {messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center p-8">
-              <div className="max-w-2xl w-full space-y-8">
-                <div className="text-center space-y-4">
-                  <div className="inline-flex p-4 rounded-2xl bg-[var(--primary-glow)]">
-                    <Sparkles className="w-12 h-12 text-[var(--primary)]" />
+            <div className="h-full flex flex-col items-center justify-center p-4">
+              <div className="max-w-md w-full space-y-6">
+                <div className="text-center space-y-3">
+                  <div className="inline-flex p-3 rounded-xl bg-[var(--primary)]/10">
+                    <Sparkles className="w-8 h-8 text-[var(--primary)]" />
                   </div>
-                  <h2 className="text-3xl font-bold">
-                    <span className="gradient-text">DevDocs AI</span>와
-                    대화하세요
+                  <h2 className="text-xl font-semibold">
+                    무엇을 도와드릴까요?
                   </h2>
-                  <p className="text-[var(--secondary)] max-w-md mx-auto">
-                    AG Grid, Highcharts 등 개발 라이브러리에 대한 질문에
-                    답변하고, 코드 리뷰와 마이그레이션 가이드를 제공합니다.
+                  <p className="text-sm text-[var(--secondary)]">
+                    라이브러리 사용법, 코드 리뷰, 마이그레이션 가이드 등을
+                    물어보세요.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <QuickAction
                     icon={Code2}
-                    label="코드 리뷰 받기"
-                    prompt="다음 AG Grid 코드를 리뷰해주세요:\n\n```typescript\n// 여기에 코드를 붙여넣으세요\n```"
+                    label="코드 리뷰"
+                    prompt="다음 코드를 리뷰해주세요:\n\n```typescript\n// 코드를 여기에\n```"
                   />
                   <QuickAction
                     icon={GitCompare}
-                    label="마이그레이션 가이드"
-                    prompt="AG Grid를 v30에서 v34로 업그레이드하려고 합니다. 마이그레이션 가이드를 알려주세요."
+                    label="마이그레이션"
+                    prompt="AG Grid v30에서 v34로 업그레이드 방법"
                   />
                   <QuickAction
                     icon={MessageSquare}
-                    label="사용 방법 질문"
-                    prompt="AG Grid에서 서버 사이드 정렬과 필터링을 구현하는 방법을 알려주세요."
+                    label="사용법 질문"
+                    prompt="AG Grid 서버 사이드 페이지네이션 구현 방법"
                   />
                   <QuickAction
-                    icon={History}
+                    icon={Sparkles}
                     label="트러블슈팅"
-                    prompt="AG Grid에서 다음 에러가 발생합니다:\n\n[에러 메시지를 여기에 붙여넣으세요]\n\n원인과 해결 방법을 알려주세요."
+                    prompt="다음 에러 해결 방법:\n\n[에러 메시지]"
                   />
                 </div>
               </div>
             </div>
           ) : (
-            <div className="max-w-4xl mx-auto py-6 px-4 space-y-6">
+            <div className="max-w-3xl mx-auto py-4 px-4 space-y-4">
               {messages.map((message) => (
                 <div
                   key={message.id}
-                  className={`flex gap-4 animate-fade-in ${
+                  className={`flex gap-3 ${
                     message.role === 'user' ? 'flex-row-reverse' : ''
                   }`}
                 >
                   <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                    className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
                       message.role === 'user'
                         ? 'bg-[var(--primary)]'
                         : 'bg-[var(--accent-purple)]'
                     }`}
                   >
                     {message.role === 'user' ? (
-                      <span className="text-sm font-bold text-white">U</span>
+                      <span className="text-xs font-medium text-white">U</span>
                     ) : (
-                      <Sparkles className="w-4 h-4 text-white" />
+                      <Sparkles className="w-3.5 h-3.5 text-white" />
                     )}
                   </div>
 
                   <div
-                    className={`flex-1 space-y-2 ${
+                    className={`flex-1 space-y-2 min-w-0 ${
                       message.role === 'user' ? 'text-right' : ''
                     }`}
                   >
                     <div
                       className={`inline-block text-left max-w-full ${
                         message.role === 'user'
-                          ? 'bg-[var(--primary)] text-white rounded-2xl rounded-tr-md px-4 py-2'
+                          ? 'bg-[var(--primary)] text-white rounded-xl rounded-tr-sm px-3 py-2'
                           : ''
                       }`}
                     >
                       {message.role === 'user' ? (
-                        <p className="whitespace-pre-wrap">{message.content}</p>
+                        <p className="text-sm whitespace-pre-wrap break-words">
+                          {message.content}
+                        </p>
                       ) : (
-                        <div className="markdown-content">
+                        <div className="markdown-content text-sm">
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             rehypePlugins={[rehypeHighlight]}
@@ -375,7 +395,7 @@ export function ChatInterface({
                             {message.content}
                           </ReactMarkdown>
                           {message.isStreaming && (
-                            <span className="inline-block w-2 h-5 bg-[var(--primary)] ml-1 animate-pulse" />
+                            <span className="inline-block w-1.5 h-4 bg-[var(--primary)] ml-0.5 animate-pulse" />
                           )}
                         </div>
                       )}
@@ -386,21 +406,21 @@ export function ChatInterface({
                       message.sources &&
                       message.sources.length > 0 &&
                       !message.isStreaming && (
-                        <div className="flex flex-wrap gap-2 mt-3">
+                        <div className="flex flex-wrap gap-1.5 mt-2">
                           <span className="text-xs text-[var(--secondary)]">
                             참고:
                           </span>
-                          {message.sources.map((source, idx) => (
+                          {message.sources.slice(0, 3).map((source, idx) => (
                             <a
                               key={idx}
                               href={source.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs bg-[var(--card)] border border-[var(--border)] rounded-full px-2 py-1 hover:border-[var(--primary)] transition-colors"
+                              className="inline-flex items-center gap-1 text-xs bg-[var(--card)] border border-[var(--border)] rounded-full px-2 py-0.5 hover:border-[var(--primary)]/50 transition-colors"
                             >
-                              {source.title.substring(0, 30)}
-                              {source.title.length > 30 && '...'}
-                              <ExternalLink className="w-3 h-3" />
+                              {source.title.substring(0, 20)}
+                              {source.title.length > 20 && '...'}
+                              <ExternalLink className="w-2.5 h-2.5" />
                             </a>
                           ))}
                         </div>
@@ -414,34 +434,33 @@ export function ChatInterface({
         </div>
 
         {/* Input Area */}
-        <div className="border-t border-[var(--border)] p-4">
-          <form onSubmit={handleSubmit} className="max-w-4xl mx-auto">
+        <div className="border-t border-[var(--border)] p-3">
+          <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
             <div className="relative">
               <textarea
                 ref={textareaRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="질문을 입력하세요... (Shift+Enter로 줄바꿈)"
+                placeholder="질문을 입력하세요..."
                 rows={1}
-                className="w-full resize-none bg-[var(--card)] border border-[var(--border)] rounded-xl px-4 py-3 pr-12 focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary-glow)] transition-all"
-                style={{ minHeight: '52px', maxHeight: '200px' }}
+                className="w-full resize-none bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2.5 pr-10 text-sm focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]/20 transition-all"
+                style={{ minHeight: '44px', maxHeight: '120px' }}
               />
               <button
                 type="submit"
                 disabled={!input.trim() || isLoading}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-[var(--primary)] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md bg-[var(--primary)] text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
               >
                 {isLoading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Send className="w-5 h-5" />
+                  <Send className="w-4 h-4" />
                 )}
               </button>
             </div>
             <p className="text-xs text-[var(--secondary)] text-center mt-2">
-              DevDocs AI는 공식 문서 기반으로 답변하지만, 항상 공식 문서를
-              확인하세요.
+              Shift+Enter로 줄바꿈
             </p>
           </form>
         </div>
@@ -449,27 +468,27 @@ export function ChatInterface({
 
       {/* Settings Modal */}
       {showSettings && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 w-full max-w-md m-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 w-full max-w-sm">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">설정</h3>
+              <h3 className="font-semibold">설정</h3>
               <button
                 onClick={() => setShowSettings(false)}
-                className="p-2 hover:bg-[var(--card-hover)] rounded-lg transition-colors"
+                className="p-1.5 hover:bg-[var(--background)] rounded-md transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-2">
+                <label className="block text-sm font-medium mb-1.5">
                   기본 프레임워크
                 </label>
                 <select
                   value={selectedFramework}
                   onChange={(e) => setSelectedFramework(e.target.value)}
-                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2"
+                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
                 >
                   <option value="react">React</option>
                   <option value="vue">Vue</option>
@@ -479,39 +498,30 @@ export function ChatInterface({
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-2">
-                  라이브러리 버전
+                <label className="block text-sm font-medium mb-1.5">
+                  라이브러리 필터
                 </label>
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="AG Grid"
-                      className="flex-1 bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
-                      defaultValue="ag-grid-react"
-                      readOnly
-                    />
-                    <input
-                      type="text"
-                      placeholder="버전"
-                      className="w-24 bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
-                      defaultValue="34.3.0"
-                    />
-                  </div>
-                </div>
+                <select
+                  value={selectedLibrary || ''}
+                  onChange={(e) =>
+                    setSelectedLibrary(e.target.value || undefined)
+                  }
+                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded-md px-3 py-2 text-sm"
+                >
+                  <option value="">모든 라이브러리</option>
+                  {libraries.map((lib) => (
+                    <option key={lib.id} value={lib.name}>
+                      {lib.displayName}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-5 flex justify-end">
               <button
                 onClick={() => setShowSettings(false)}
-                className="btn btn-secondary"
-              >
-                취소
-              </button>
-              <button
-                onClick={() => setShowSettings(false)}
-                className="btn btn-primary"
+                className="btn btn-primary text-sm"
               >
                 저장
               </button>

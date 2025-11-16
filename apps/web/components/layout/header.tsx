@@ -2,28 +2,31 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Code2, MessageSquare, BookOpen, Zap } from 'lucide-react';
+import { useState } from 'react';
+import { Code2, MessageSquare, BookOpen, Zap, Menu, X } from 'lucide-react';
 
 const navItems = [
-  { href: '/', label: 'Home', icon: Zap },
-  { href: '/chat', label: 'AI 어시스턴트', icon: MessageSquare },
+  { href: '/', label: '홈', icon: Zap },
+  { href: '/chat', label: 'AI 채팅', icon: MessageSquare },
   { href: '/libraries', label: '라이브러리', icon: BookOpen },
   { href: '/tools', label: '도구', icon: Code2 },
 ];
 
 export function Header() {
   const pathname = usePathname();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[var(--border)] glass">
-      <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[var(--gradient-primary)] flex items-center justify-center">
-            <Zap className="w-5 h-5 text-white" />
+    <header className="sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur-sm">
+      <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
+        <Link href="/" className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[var(--primary)] to-[var(--accent-purple)] flex items-center justify-center">
+            <Zap className="w-4 h-4 text-white" />
           </div>
-          <span className="text-xl font-bold gradient-text">DevDocs AI</span>
+          <span className="text-lg font-semibold">DevDocs AI</span>
         </Link>
 
+        {/* Desktop Navigation */}
         <nav className="hidden md:flex items-center gap-1">
           {navItems.map((item) => {
             const isActive =
@@ -35,9 +38,9 @@ export function Header() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-[var(--primary-glow)] text-[var(--primary)]'
+                    ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
                     : 'text-[var(--secondary)] hover:text-[var(--foreground)] hover:bg-[var(--card)]'
                 }`}
               >
@@ -48,17 +51,49 @@ export function Header() {
           })}
         </nav>
 
-        <div className="flex items-center gap-3">
-          <a
-            href="https://github.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-ghost text-sm"
-          >
-            GitHub
-          </a>
-        </div>
+        {/* Mobile Menu Button */}
+        <button
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
+          className="md:hidden p-2 rounded-md hover:bg-[var(--card)] transition-colors"
+          aria-label="메뉴 열기"
+        >
+          {isMenuOpen ? (
+            <X className="w-5 h-5" />
+          ) : (
+            <Menu className="w-5 h-5" />
+          )}
+        </button>
       </div>
+
+      {/* Mobile Navigation */}
+      {isMenuOpen && (
+        <nav className="md:hidden border-t border-[var(--border)] bg-[var(--background)]">
+          <div className="max-w-5xl mx-auto px-4 py-2">
+            {navItems.map((item) => {
+              const isActive =
+                pathname === item.href ||
+                (item.href !== '/' && pathname.startsWith(item.href));
+              const Icon = item.icon;
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setIsMenuOpen(false)}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
+                    isActive
+                      ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
+                      : 'text-[var(--secondary)] hover:text-[var(--foreground)] hover:bg-[var(--card)]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }

@@ -40,8 +40,12 @@ export default function ToolsPage() {
 
   // Code Review state
   const [code, setCode] = useState('');
-  const [selectedLibrary, setSelectedLibrary] = useState(libraries[0].name);
-  const [selectedFramework, setSelectedFramework] = useState(frameworks[0]);
+  const [selectedLibrary, setSelectedLibrary] = useState<string>(
+    libraries[0]?.name ?? 'ag-grid',
+  );
+  const [selectedFramework, setSelectedFramework] = useState<string>(
+    frameworks[0] ?? 'react',
+  );
 
   // Migration state
   const [fromVersion, setFromVersion] = useState('');
@@ -60,7 +64,7 @@ export default function ToolsPage() {
         selectedFramework,
       );
       setResult(response.analysis);
-    } catch (error) {
+    } catch {
       setResult('오류가 발생했습니다. 다시 시도해주세요.');
     } finally {
       setIsLoading(false);
@@ -81,7 +85,7 @@ export default function ToolsPage() {
         selectedFramework,
       );
       setResult(response.guide);
-    } catch (error) {
+    } catch {
       setResult('오류가 발생했습니다. 다시 시도해주세요.');
     } finally {
       setIsLoading(false);
@@ -96,7 +100,8 @@ export default function ToolsPage() {
     }
   };
 
-  const currentLibrary = libraries.find((l) => l.name === selectedLibrary)!;
+  const currentLibrary =
+    libraries.find((l) => l.name === selectedLibrary) ?? libraries[0];
 
   return (
     <div className="min-h-screen bg-[var(--background)]">
