@@ -31,9 +31,19 @@ export class CrawlerController {
     return this.crawlerService.seedLibraries();
   }
 
-  @Post('crawl/:libraryId')
-  async startCrawl(@Param('libraryId') libraryId: string) {
-    return this.crawlerService.startCrawlJob(libraryId);
+  @Post('seed-libraries')
+  async seedLibrariesAlias() {
+    return this.crawlerService.seedLibraries();
+  }
+
+  @Post('crawl/:libraryIdOrName')
+  async startCrawl(@Param('libraryIdOrName') libraryIdOrName: string) {
+    return this.crawlerService.startCrawlJob(libraryIdOrName);
+  }
+
+  @Post('start/:libraryName')
+  async startCrawlByName(@Param('libraryName') libraryName: string) {
+    return this.crawlerService.startCrawlJob(libraryName);
   }
 
   @Get('jobs')

@@ -75,8 +75,19 @@ export class CrawlerService {
     return this.libraryRepository.find({ where: { isActive: true } });
   }
 
-  async getLibrary(id: string): Promise<Library | null> {
-    return this.libraryRepository.findOne({ where: { id } });
+  async getLibrary(idOrName: string): Promise<Library | null> {
+    // UUID 형식인지 확인
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        idOrName,
+      );
+
+    if (isUuid) {
+      return this.libraryRepository.findOne({ where: { id: idOrName } });
+    }
+
+    // name으로 검색
+    return this.libraryRepository.findOne({ where: { name: idOrName } });
   }
 
   async createLibrary(data: Partial<Library>): Promise<Library> {
@@ -92,16 +103,15 @@ export class CrawlerService {
     return this.libraryRepository.findOne({ where: { id } });
   }
 
-  async startCrawlJob(libraryId: string): Promise<CrawlJob> {
-    const library = await this.libraryRepository.findOne({
-      where: { id: libraryId },
-    });
+  async startCrawlJob(libraryIdOrName: string): Promise<CrawlJob> {
+    // name 또는 id로 라이브러리 찾기
+    const library = await this.getLibrary(libraryIdOrName);
     if (!library) {
-      throw new Error(`Library not found: ${libraryId}`);
+      throw new Error(`Library not found: ${libraryIdOrName}`);
     }
 
     const job = this.crawlJobRepository.create({
-      libraryId,
+      libraryId: library.id,
       status: 'pending',
       crawledUrls: [],
       failedUrls: [],
