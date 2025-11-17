@@ -46,15 +46,17 @@ export class VectorService implements OnModuleInit {
     private libraryRepository: Repository<Library>,
     private configService: ConfigService,
   ) {
+    // Python 코드와 동일하게 text-embedding-3-large 사용 (더 정확한 임베딩)
     this.embeddings = new OpenAIEmbeddings({
       openAIApiKey: this.configService.get<string>('openai.apiKey'),
-      modelName: 'text-embedding-3-small',
+      modelName: 'text-embedding-3-large', // 3072 dimensions
     });
 
+    // Python 코드와 동일한 설정: chunk_size=1500, chunk_overlap=200
     this.textSplitter = new RecursiveCharacterTextSplitter({
-      chunkSize: 1000,
+      chunkSize: 1500,
       chunkOverlap: 200,
-      separators: ['\n\n', '\n', '. ', ' ', ''],
+      separators: ['\n\n', '\n', '. ', ', ', ' ', ''],
     });
   }
 
@@ -68,12 +70,20 @@ export class VectorService implements OnModuleInit {
         this.configService.get<string>('pinecone.index') || 'doc-assistant';
       this.index = this.pinecone.index<VectorMetadata>(indexName);
 
-      this.logger.log(`Connected to Pinecone index: ${indexName}`);
+      // 인덱스 연결 확인
+      const stats = await this.index.describeIndexStats();
+      this.logger.log(
+        `Connected to Pinecone index: ${indexName} (${stats.totalRecordCount || 0} vectors)`,
+      );
     } catch (error) {
       this.logger.error('Failed to connect to Pinecone', error);
     }
   }
 
+  /**
+   * 단일 문서를 벡터화하여 Pinecone에 저장
+   * Python의 PineconeVectorStore.from_documents와 동일한 역할
+   */
   async vectorizeDocument(documentId: string): Promise<number> {
     const document = await this.documentRepository.findOne({
       where: { id: documentId },
@@ -84,7 +94,9 @@ export class VectorService implements OnModuleInit {
       throw new Error(`Document not found: ${documentId}`);
     }
 
-    // Split content into chunks
+    this.logger.log(`Vectorizing document: ${document.title}`);
+
+    // Python의 loader.load_and_split과 동일한 역할
     const chunks = await this.textSplitter.splitDocuments([
       new LangDocument({
         pageContent: document.content,
@@ -92,13 +104,18 @@ export class VectorService implements OnModuleInit {
           documentId: document.id,
           title: document.title,
           url: document.url,
+          libraryName: document.library?.name || '',
+          documentType: document.documentType,
         },
       }),
     ]);
 
-    // Generate embeddings and upsert to Pinecone
+    this.logger.log(`Split into ${chunks.length} chunks`);
+
+    // Python의 embedding과 PineconeVectorStore.from_documents 역할
     const vectors = await Promise.all(
       chunks.map(async (chunk, index) => {
+        // 임베딩 생성
         const embedding = await this.embeddings.embedQuery(chunk.pageContent);
         const vectorId = `${document.id}_chunk_${index}`;
 
@@ -115,20 +132,22 @@ export class VectorService implements OnModuleInit {
             frameworks: document.frameworks?.join(',') || '',
             chunkIndex: index,
             totalChunks: chunks.length,
-            content: chunk.pageContent.substring(0, 1000), // Store truncated content
+            // Pinecone에 검색용 콘텐츠 저장 (메타데이터 크기 제한 고려)
+            content: chunk.pageContent.substring(0, 2000),
           } as VectorMetadata,
         };
       }),
     );
 
-    // Upsert in batches of 100
+    // 배치로 Pinecone에 업서트 (100개씩)
     const batchSize = 100;
     for (let i = 0; i < vectors.length; i += batchSize) {
       const batch = vectors.slice(i, i + batchSize);
       await this.index.upsert(batch);
+      this.logger.debug(`Upserted batch ${i / batchSize + 1}`);
     }
 
-    // Update document status
+    // DB 상태 업데이트
     await this.documentRepository.update(documentId, {
       isVectorized: true,
       vectorId: `${document.id}_chunk_0`,
@@ -136,14 +155,17 @@ export class VectorService implements OnModuleInit {
     });
 
     this.logger.log(
-      `Vectorized document ${documentId}: ${chunks.length} chunks`,
+      `✅ Vectorized document "${document.title}": ${chunks.length} chunks`,
     );
     return chunks.length;
   }
 
+  /**
+   * 모든 미벡터화 문서를 벡터화
+   */
   async vectorizeAllDocuments(
     libraryId?: string,
-  ): Promise<{ total: number; vectorized: number }> {
+  ): Promise<{ total: number; vectorized: number; failed: number }> {
     const where: Record<string, unknown> = { isVectorized: false };
     if (libraryId) {
       where.libraryId = libraryId;
@@ -151,19 +173,31 @@ export class VectorService implements OnModuleInit {
 
     const documents = await this.documentRepository.find({ where });
     let vectorized = 0;
+    let failed = 0;
+
+    this.logger.log(`Starting vectorization of ${documents.length} documents`);
 
     for (const doc of documents) {
       try {
         await this.vectorizeDocument(doc.id);
         vectorized++;
+        this.logger.log(`Progress: ${vectorized}/${documents.length}`);
       } catch (error) {
+        failed++;
         this.logger.error(`Failed to vectorize document ${doc.id}`, error);
       }
     }
 
-    return { total: documents.length, vectorized };
+    this.logger.log(
+      `✅ Vectorization complete: ${vectorized} success, ${failed} failed`,
+    );
+    return { total: documents.length, vectorized, failed };
   }
 
+  /**
+   * 유사도 검색 (Python의 database.as_retriever와 동일)
+   * search_kwargs={"k": 5}와 같은 역할
+   */
   async search(
     query: string,
     options: {
@@ -175,10 +209,10 @@ export class VectorService implements OnModuleInit {
   ): Promise<SearchResult[]> {
     const { libraryName, framework, documentType, topK = 5 } = options;
 
-    // Generate query embedding
+    // 쿼리 임베딩 생성
     const queryEmbedding = await this.embeddings.embedQuery(query);
 
-    // Build filter
+    // Pinecone 필터 구성
     const filter: Record<string, string> = {};
     if (libraryName) {
       filter.libraryName = libraryName;
@@ -187,7 +221,7 @@ export class VectorService implements OnModuleInit {
       filter.documentType = documentType;
     }
 
-    // Query Pinecone
+    // Pinecone 쿼리 (Python의 retriever.invoke와 동일)
     const results = await this.index.query({
       vector: queryEmbedding,
       topK,
@@ -195,7 +229,7 @@ export class VectorService implements OnModuleInit {
       filter: Object.keys(filter).length > 0 ? filter : undefined,
     });
 
-    // Filter by framework if specified (Pinecone doesn't support array contains)
+    // 프레임워크 필터링 (Pinecone은 배열 contains 미지원)
     let matches = results.matches || [];
     if (framework) {
       matches = matches.filter((match) => {
@@ -205,7 +239,7 @@ export class VectorService implements OnModuleInit {
       });
     }
 
-    // Map to SearchResult
+    // SearchResult 형태로 변환
     return matches.map((match) => ({
       documentId: match.metadata?.documentId as string,
       libraryName: match.metadata?.libraryName as string,
@@ -217,14 +251,51 @@ export class VectorService implements OnModuleInit {
     }));
   }
 
+  /**
+   * 고급 검색: 여러 쿼리로 검색 후 결과 병합 (Re-ranking)
+   */
+  async advancedSearch(
+    queries: string[],
+    options: {
+      libraryName?: string;
+      framework?: string;
+      topK?: number;
+    } = {},
+  ): Promise<SearchResult[]> {
+    const { topK = 5 } = options;
+
+    // 여러 쿼리로 검색
+    const allResults = await Promise.all(
+      queries.map((query) => this.search(query, { ...options, topK })),
+    );
+
+    // 결과 병합 및 중복 제거 (점수 기반)
+    const resultMap = new Map<string, SearchResult>();
+    for (const results of allResults) {
+      for (const result of results) {
+        const key = `${result.documentId}_${result.content.substring(0, 50)}`;
+        const existing = resultMap.get(key);
+        if (!existing || result.score > existing.score) {
+          resultMap.set(key, result);
+        }
+      }
+    }
+
+    // 점수순 정렬 후 상위 K개 반환
+    return Array.from(resultMap.values())
+      .sort((a, b) => b.score - a.score)
+      .slice(0, topK);
+  }
+
+  /**
+   * 문서 벡터 삭제
+   */
   async deleteDocumentVectors(documentId: string): Promise<void> {
-    // Get document to know chunk count
     const document = await this.documentRepository.findOne({
       where: { id: documentId },
     });
     if (!document || !document.chunkCount) return;
 
-    // Delete all chunks
     const idsToDelete = Array.from(
       { length: document.chunkCount },
       (_, i) => `${documentId}_chunk_${i}`,
@@ -232,7 +303,6 @@ export class VectorService implements OnModuleInit {
 
     await this.index.deleteMany(idsToDelete);
 
-    // Update document status
     await this.documentRepository.update(documentId, {
       isVectorized: false,
       vectorId: null,
@@ -242,8 +312,10 @@ export class VectorService implements OnModuleInit {
     this.logger.log(`Deleted vectors for document ${documentId}`);
   }
 
+  /**
+   * 라이브러리의 모든 벡터 삭제
+   */
   async deleteLibraryVectors(libraryId: string): Promise<void> {
-    // This requires a different approach - delete by filter or iterate
     const documents = await this.documentRepository.find({
       where: { libraryId, isVectorized: true },
     });
@@ -255,6 +327,9 @@ export class VectorService implements OnModuleInit {
     this.logger.log(`Deleted all vectors for library ${libraryId}`);
   }
 
+  /**
+   * 인덱스 통계
+   */
   async getIndexStats(): Promise<{
     totalVectors: number;
     dimension: number;
@@ -263,8 +338,18 @@ export class VectorService implements OnModuleInit {
     const stats = await this.index.describeIndexStats();
     return {
       totalVectors: stats.totalRecordCount || 0,
-      dimension: stats.dimension || 1536,
+      dimension: stats.dimension || 3072, // text-embedding-3-large
       indexFullness: stats.indexFullness || 0,
+    };
+  }
+
+  /**
+   * 임베딩 모델 정보
+   */
+  getEmbeddingInfo(): { model: string; dimensions: number } {
+    return {
+      model: 'text-embedding-3-large',
+      dimensions: 3072,
     };
   }
 }

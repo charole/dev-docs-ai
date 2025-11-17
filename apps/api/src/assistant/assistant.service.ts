@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -11,6 +11,7 @@ import {
 } from '@langchain/core/prompts';
 import { StringOutputParser } from '@langchain/core/output_parsers';
 import { RunnableSequence } from '@langchain/core/runnables';
+import { pull } from 'langchain/hub';
 import {
   ChatSession,
   ChatMessage,
@@ -54,10 +55,11 @@ type Intent =
   | 'general';
 
 @Injectable()
-export class AssistantService {
+export class AssistantService implements OnModuleInit {
   private readonly logger = new Logger(AssistantService.name);
   private model: ChatOpenAI;
   private streamingModel: ChatOpenAI;
+  private ragPrompt: ChatPromptTemplate | null = null;
 
   constructor(
     @InjectRepository(ChatSession)
@@ -73,6 +75,7 @@ export class AssistantService {
   ) {
     const apiKey = this.configService.get<string>('openai.apiKey');
 
+    // Python 코드와 동일하게 GPT-4o-mini 사용
     this.model = new ChatOpenAI({
       openAIApiKey: apiKey,
       modelName: 'gpt-4o-mini',
@@ -85,6 +88,23 @@ export class AssistantService {
       temperature: 0.7,
       streaming: true,
     });
+  }
+
+  /**
+   * 초기화 시 LangChain Hub에서 RAG 프롬프트 로드
+   * Python의 hub.pull("rlm/rag-prompt")와 동일
+   */
+  async onModuleInit() {
+    try {
+      // LangChain Hub에서 표준 RAG 프롬프트 가져오기
+      this.ragPrompt = (await pull('rlm/rag-prompt')) as ChatPromptTemplate;
+      this.logger.log('Loaded RAG prompt from LangChain Hub');
+    } catch (error) {
+      this.logger.warn(
+        'Failed to load RAG prompt from Hub, using default prompt',
+      );
+      this.ragPrompt = null;
+    }
   }
 
   async createSession(context?: ChatContext): Promise<ChatSession> {
@@ -242,8 +262,11 @@ ${versionInfo}
     return intentPrompts[intent];
   }
 
+  /**
+   * RAG 기반 채팅 (Python의 RetrievalQA.from_chain_type과 동일한 역할)
+   */
   async chat(request: ChatRequest): Promise<ChatResponse> {
-    // Get or create session
+    // 세션 가져오기 또는 생성
     let session: ChatSession;
     if (request.sessionId) {
       const existingSession = await this.getSession(request.sessionId);
@@ -251,7 +274,6 @@ ${versionInfo}
         throw new Error('Session not found');
       }
       session = existingSession;
-      // Update context if provided
       if (request.context) {
         await this.sessionRepository.update(session.id, {
           context: request.context,
@@ -262,7 +284,7 @@ ${versionInfo}
       session = await this.createSession(request.context);
     }
 
-    // Save user message
+    // 사용자 메시지 저장
     const userMessage = this.messageRepository.create({
       sessionId: session.id,
       role: 'user',
@@ -270,31 +292,31 @@ ${versionInfo}
     });
     await this.messageRepository.save(userMessage);
 
-    // Detect intent
+    // 의도 감지
     const intent = this.detectIntent(request.message);
 
-    // Search relevant documents
+    // Python의 retriever = database.as_retriever(search_kwargs={"k": 5})와 동일
     const searchResults = await this.vectorService.search(request.message, {
       libraryName: request.libraryFilter,
       framework: request.context?.framework,
       topK: 5,
     });
 
-    // Build context from search results
+    // 검색 결과로 컨텍스트 구성
     const documentContext = searchResults
       .map(
         (result, index) =>
-          `[Source ${index + 1}] ${result.title}\n${result.content}`,
+          `[Source ${index + 1}: ${result.title}]\n${result.content}`,
       )
       .join('\n\n---\n\n');
 
-    // Get chat history
+    // 대화 히스토리
     const chatHistory =
       session.messages
         ?.slice(-10)
         .map((msg) => ({ role: msg.role, content: msg.content })) || [];
 
-    // Create prompt
+    // 프롬프트 구성
     const systemPrompt = this.getSystemPrompt(
       intent,
       session.context as ChatContext,
@@ -309,14 +331,14 @@ ${versionInfo}
 사용자 질문: {question}`),
     ]);
 
-    // Create chain
+    // Python의 RetrievalQA.from_chain_type과 동일한 체인 구성
     const chain = RunnableSequence.from([
       prompt,
       this.model,
       new StringOutputParser(),
     ]);
 
-    // Generate response
+    // 응답 생성
     const startTime = Date.now();
     const response = await chain.invoke({
       context: documentContext || '관련 문서를 찾을 수 없습니다.',
@@ -328,7 +350,7 @@ ${versionInfo}
     });
     const processingTime = Date.now() - startTime;
 
-    // Save assistant message
+    // 소스 정보
     const sources = searchResults.map((result) => ({
       documentId: result.documentId,
       title: result.title,
@@ -336,6 +358,7 @@ ${versionInfo}
       relevanceScore: result.score,
     }));
 
+    // 어시스턴트 메시지 저장
     const assistantMessage = this.messageRepository.create({
       sessionId: session.id,
       role: 'assistant',
@@ -345,11 +368,12 @@ ${versionInfo}
         model: 'gpt-4o-mini',
         processingTime,
         intent,
+        retrievedDocs: searchResults.length,
       },
     });
     await this.messageRepository.save(assistantMessage);
 
-    // Update session title if first message
+    // 세션 제목 업데이트
     if (!session.messages || session.messages.length <= 1) {
       const title =
         request.message.substring(0, 50) +
@@ -365,8 +389,10 @@ ${versionInfo}
     };
   }
 
+  /**
+   * 스트리밍 RAG 채팅
+   */
   async *chatStream(request: ChatRequest): AsyncGenerator<string> {
-    // Get or create session
     let session: ChatSession;
     if (request.sessionId) {
       const existingSession = await this.getSession(request.sessionId);
@@ -384,7 +410,6 @@ ${versionInfo}
       session = await this.createSession(request.context);
     }
 
-    // Save user message
     const userMessage = this.messageRepository.create({
       sessionId: session.id,
       role: 'user',
@@ -392,20 +417,17 @@ ${versionInfo}
     });
     await this.messageRepository.save(userMessage);
 
-    // Emit session ID first
     yield `data: ${JSON.stringify({ type: 'session', sessionId: session.id })}\n\n`;
 
-    // Detect intent
     const intent = this.detectIntent(request.message);
 
-    // Search relevant documents
+    // 벡터 검색 (Python의 retriever와 동일)
     const searchResults = await this.vectorService.search(request.message, {
       libraryName: request.libraryFilter,
       framework: request.context?.framework,
       topK: 5,
     });
 
-    // Emit sources
     const sources = searchResults.map((result) => ({
       documentId: result.documentId,
       title: result.title,
@@ -414,21 +436,18 @@ ${versionInfo}
     }));
     yield `data: ${JSON.stringify({ type: 'sources', sources })}\n\n`;
 
-    // Build context
     const documentContext = searchResults
       .map(
         (result, index) =>
-          `[Source ${index + 1}] ${result.title}\n${result.content}`,
+          `[Source ${index + 1}: ${result.title}]\n${result.content}`,
       )
       .join('\n\n---\n\n');
 
-    // Get chat history
     const chatHistory =
       session.messages
         ?.slice(-10)
         .map((msg) => ({ role: msg.role, content: msg.content })) || [];
 
-    // Create prompt
     const systemPrompt = this.getSystemPrompt(
       intent,
       session.context as ChatContext,
@@ -443,14 +462,12 @@ ${versionInfo}
 사용자 질문: {question}`),
     ]);
 
-    // Create streaming chain
     const chain = RunnableSequence.from([
       prompt,
       this.streamingModel,
       new StringOutputParser(),
     ]);
 
-    // Stream response
     let fullContent = '';
     const startTime = Date.now();
 
@@ -470,7 +487,6 @@ ${versionInfo}
 
     const processingTime = Date.now() - startTime;
 
-    // Save assistant message
     const assistantMessage = this.messageRepository.create({
       sessionId: session.id,
       role: 'assistant',
@@ -480,11 +496,11 @@ ${versionInfo}
         model: 'gpt-4o-mini',
         processingTime,
         intent,
+        retrievedDocs: searchResults.length,
       },
     });
     await this.messageRepository.save(assistantMessage);
 
-    // Update session title if first message
     if (!session.messages || session.messages.length <= 1) {
       const title =
         request.message.substring(0, 50) +
@@ -492,8 +508,58 @@ ${versionInfo}
       await this.sessionRepository.update(session.id, { title });
     }
 
-    // Emit done
     yield `data: ${JSON.stringify({ type: 'done', messageId: assistantMessage.id })}\n\n`;
+  }
+
+  /**
+   * 간단한 RAG 쿼리 (Python의 qa_chain.invoke와 동일)
+   * 세션 없이 단일 질문-답변
+   */
+  async query(
+    question: string,
+    options: {
+      libraryName?: string;
+      framework?: string;
+    } = {},
+  ): Promise<{ answer: string; sources: string[] }> {
+    // 검색
+    const searchResults = await this.vectorService.search(question, {
+      libraryName: options.libraryName,
+      framework: options.framework,
+      topK: 5,
+    });
+
+    const context = searchResults
+      .map((r) => `[${r.title}]\n${r.content}`)
+      .join('\n\n');
+
+    // RAG 프롬프트 사용 (LangChain Hub에서 로드한 것 또는 기본값)
+    const prompt =
+      this.ragPrompt ||
+      ChatPromptTemplate.fromTemplate(`다음 정보를 바탕으로 질문에 답변하세요.
+
+정보:
+{context}
+
+질문: {question}
+
+답변:`);
+
+    const chain = RunnableSequence.from([
+      prompt,
+      this.model,
+      new StringOutputParser(),
+    ]);
+
+    const answer = await chain.invoke({
+      context: context || '관련 정보가 없습니다.',
+      question,
+    });
+
+    return {
+      answer,
+      sources: searchResults.map((r) => r.url),
+    };
   }
 
   async getLibraries(): Promise<Library[]> {

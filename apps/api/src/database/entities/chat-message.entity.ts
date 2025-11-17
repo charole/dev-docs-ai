@@ -42,6 +42,7 @@ export class ChatMessage {
     model?: string;
     processingTime?: number;
     intent?: string;
+    retrievedDocs?: number;
   };
 
   @CreateDateColumn()
