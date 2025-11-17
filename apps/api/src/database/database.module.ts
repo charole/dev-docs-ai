@@ -7,6 +7,7 @@ import {
   CrawlJob,
   ChatSession,
   ChatMessage,
+  VersionChange,
 } from './entities';
 
 @Module({
@@ -21,7 +22,7 @@ import {
         username: configService.get<string>('database.username'),
         password: configService.get<string>('database.password'),
         database: configService.get<string>('database.name'),
-        entities: [Library, Document, CrawlJob, ChatSession, ChatMessage],
+        entities: [Library, Document, CrawlJob, ChatSession, ChatMessage, VersionChange],
         synchronize: configService.get<string>('nodeEnv') === 'development',
         logging: configService.get<string>('nodeEnv') === 'development',
       }),
@@ -32,6 +33,7 @@ import {
       CrawlJob,
       ChatSession,
       ChatMessage,
+      VersionChange,
     ]),
   ],
   exports: [TypeOrmModule],

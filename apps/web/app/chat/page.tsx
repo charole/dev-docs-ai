@@ -19,10 +19,10 @@ async function getLibraries() {
 
 function ChatLoading() {
   return (
-    <div className="flex h-screen items-center justify-center bg-[var(--background)]">
+    <div className="flex h-screen items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-4">
         <div className="spinner w-10 h-10" />
-        <p className="text-[var(--secondary)]">로딩 중...</p>
+        <p className="text-secondary">로딩 중...</p>
       </div>
     </div>
   );
