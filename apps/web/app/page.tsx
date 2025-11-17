@@ -118,8 +118,8 @@ export default function HomePage() {
                     <Sparkles className="w-3.5 h-3.5 text-accent-purple" />
                   </div>
                   <div className="flex-1 text-sm text-secondary">
-                    rowModelType을 'serverSide'로 설정하고 pagination 옵션을
-                    활성화하세요...
+                    rowModelType을 &apos;serverSide&apos;로 설정하고 pagination
+                    옵션을 활성화하세요...
                   </div>
                 </div>
               </div>

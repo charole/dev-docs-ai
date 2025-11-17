@@ -100,8 +100,7 @@ export default function ToolsPage() {
     }
   };
 
-  const currentLibrary =
-    libraries.find((l) => l.name === selectedLibrary) ?? libraries[0];
+  const currentLibrary = libraries.find((l) => l.name === selectedLibrary) ?? libraries[0]!;
 
   return (
     <div className="min-h-screen bg-[var(--background)]">

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Header } from '../../../components/layout/header';
 import {
   ArrowLeft,
@@ -152,11 +153,15 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
             {/* Logo */}
             <div className="flex-shrink-0">
               {library.logoUrl ? (
-                <img
-                  src={library.logoUrl}
-                  alt={library.displayName}
-                  className="w-24 h-24 rounded-2xl object-contain bg-white p-2"
-                />
+                <div className="w-24 h-24 rounded-2xl bg-white p-2 relative">
+                  <Image
+                    src={library.logoUrl}
+                    alt={library.displayName}
+                    fill
+                    className="object-contain p-2"
+                    unoptimized
+                  />
+                </div>
               ) : (
                 <div className="w-24 h-24 rounded-2xl bg-[var(--primary-glow)] flex items-center justify-center">
                   <Package className="w-12 h-12 text-[var(--primary)]" />

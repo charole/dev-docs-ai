@@ -99,7 +99,7 @@ export class AssistantService implements OnModuleInit {
       // LangChain Hub에서 표준 RAG 프롬프트 가져오기
       this.ragPrompt = (await pull('rlm/rag-prompt')) as ChatPromptTemplate;
       this.logger.log('Loaded RAG prompt from LangChain Hub');
-    } catch (error) {
+    } catch {
       this.logger.warn(
         'Failed to load RAG prompt from Hub, using default prompt',
       );

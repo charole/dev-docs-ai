@@ -866,7 +866,7 @@ export class CrawlerService {
       .getRawMany();
 
     const byType: Record<string, number> = {};
-    byTypeRaw.forEach((row) => {
+    byTypeRaw.forEach((row: { type: string; count: string }) => {
       byType[row.type] = parseInt(row.count);
     });
 

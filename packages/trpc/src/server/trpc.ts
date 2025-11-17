@@ -5,9 +5,7 @@ import superjson from 'superjson';
  * tRPC Context - 요청마다 전달되는 컨텍스트
  * NestJS에서 확장하여 사용할 수 있습니다
  */
-export interface Context {
-  // 필요에 따라 확장 (예: user, session 등)
-}
+export type Context = Record<string, unknown>;
 
 /**
  * tRPC 초기화
