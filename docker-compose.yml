@@ -14,5 +14,19 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # Chroma Vector DB (로컬 벡터 스토어)
+  chroma:
+    image: chromadb/chroma:latest
+    container_name: local-chroma
+    restart: always
+    ports:
+      - '8000:8000'
+    volumes:
+      - chromadata:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+
 volumes:
   pgdata:
+  chromadata:

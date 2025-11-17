@@ -3,10 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Pinecone, Index, RecordMetadata } from '@pinecone-database/pinecone';
+import { Chroma } from '@langchain/community/vectorstores/chroma';
 import { OpenAIEmbeddings } from '@langchain/openai';
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters';
 import { Document as LangDocument } from '@langchain/core/documents';
 import { Document, Library } from '../database/entities';
+
+type VectorStoreType = 'chroma' | 'pinecone';
 
 interface VectorMetadata extends RecordMetadata {
   documentId: string;
@@ -34,8 +37,17 @@ export interface SearchResult {
 @Injectable()
 export class VectorService implements OnModuleInit {
   private readonly logger = new Logger(VectorService.name);
-  private pinecone: Pinecone;
-  private index: Index<VectorMetadata>;
+  private vectorStoreType: VectorStoreType;
+
+  // Pinecone
+  private pinecone: Pinecone | null = null;
+  private pineconeIndex: Index<VectorMetadata> | null = null;
+
+  // Chroma
+  private chromaStore: Chroma | null = null;
+  private chromaCollectionName: string;
+
+  // Common
   private embeddings: OpenAIEmbeddings;
   private textSplitter: RecursiveCharacterTextSplitter;
 
@@ -46,13 +58,22 @@ export class VectorService implements OnModuleInit {
     private libraryRepository: Repository<Library>,
     private configService: ConfigService,
   ) {
-    // Python 코드와 동일하게 text-embedding-3-large 사용 (더 정확한 임베딩)
+    // 벡터 스토어 타입 선택 (기본값: chroma)
+    this.vectorStoreType =
+      (this.configService.get<string>('vectorStore.type') as VectorStoreType) ||
+      'chroma';
+
+    this.chromaCollectionName =
+      this.configService.get<string>('vectorStore.chromaCollection') ||
+      'doc-assistant';
+
+    // 임베딩 모델 설정
     this.embeddings = new OpenAIEmbeddings({
       openAIApiKey: this.configService.get<string>('openai.apiKey'),
-      modelName: 'text-embedding-3-large', // 3072 dimensions
+      modelName: 'text-embedding-3-large',
     });
 
-    // Python 코드와 동일한 설정: chunk_size=1500, chunk_overlap=200
+    // 텍스트 분할 설정
     this.textSplitter = new RecursiveCharacterTextSplitter({
       chunkSize: 1500,
       chunkOverlap: 200,
@@ -61,6 +82,14 @@ export class VectorService implements OnModuleInit {
   }
 
   async onModuleInit() {
+    if (this.vectorStoreType === 'pinecone') {
+      await this.initPinecone();
+    } else {
+      await this.initChroma();
+    }
+  }
+
+  private async initPinecone() {
     try {
       this.pinecone = new Pinecone({
         apiKey: this.configService.get<string>('pinecone.apiKey') || '',
@@ -68,21 +97,53 @@ export class VectorService implements OnModuleInit {
 
       const indexName =
         this.configService.get<string>('pinecone.index') || 'doc-assistant';
-      this.index = this.pinecone.index<VectorMetadata>(indexName);
+      this.pineconeIndex = this.pinecone.index<VectorMetadata>(indexName);
 
-      // 인덱스 연결 확인
-      const stats = await this.index.describeIndexStats();
+      const stats = await this.pineconeIndex.describeIndexStats();
       this.logger.log(
-        `Connected to Pinecone index: ${indexName} (${stats.totalRecordCount || 0} vectors)`,
+        `✅ Connected to Pinecone index: ${indexName} (${stats.totalRecordCount || 0} vectors)`,
       );
     } catch (error) {
       this.logger.error('Failed to connect to Pinecone', error);
     }
   }
 
+  private async initChroma() {
+    try {
+      const chromaUrl =
+        this.configService.get<string>('vectorStore.chromaUrl') ||
+        'http://localhost:8000';
+
+      this.chromaStore = await Chroma.fromExistingCollection(this.embeddings, {
+        collectionName: this.chromaCollectionName,
+        url: chromaUrl,
+      });
+
+      this.logger.log(
+        `✅ Connected to Chroma collection: ${this.chromaCollectionName}`,
+      );
+    } catch {
+      // 컬렉션이 없으면 새로 생성
+      this.logger.log(
+        `Creating new Chroma collection: ${this.chromaCollectionName}`,
+      );
+      const chromaUrl =
+        this.configService.get<string>('vectorStore.chromaUrl') ||
+        'http://localhost:8000';
+
+      this.chromaStore = new Chroma(this.embeddings, {
+        collectionName: this.chromaCollectionName,
+        url: chromaUrl,
+      });
+
+      this.logger.log(
+        `✅ Created Chroma collection: ${this.chromaCollectionName}`,
+      );
+    }
+  }
+
   /**
-   * 단일 문서를 벡터화하여 Pinecone에 저장
-   * Python의 PineconeVectorStore.from_documents와 동일한 역할
+   * 단일 문서를 벡터화하여 저장
    */
   async vectorizeDocument(documentId: string): Promise<number> {
     const document = await this.documentRepository.findOne({
@@ -96,7 +157,6 @@ export class VectorService implements OnModuleInit {
 
     this.logger.log(`Vectorizing document: ${document.title}`);
 
-    // Python의 loader.load_and_split과 동일한 역할
     const chunks = await this.textSplitter.splitDocuments([
       new LangDocument({
         pageContent: document.content,
@@ -112,10 +172,32 @@ export class VectorService implements OnModuleInit {
 
     this.logger.log(`Split into ${chunks.length} chunks`);
 
-    // Python의 embedding과 PineconeVectorStore.from_documents 역할
+    if (this.vectorStoreType === 'pinecone') {
+      await this.vectorizeWithPinecone(document, chunks);
+    } else {
+      await this.vectorizeWithChroma(document, chunks);
+    }
+
+    await this.documentRepository.update(documentId, {
+      isVectorized: true,
+      vectorId: `${document.id}_chunk_0`,
+      chunkCount: chunks.length,
+    });
+
+    this.logger.log(
+      `✅ Vectorized document "${document.title}": ${chunks.length} chunks`,
+    );
+    return chunks.length;
+  }
+
+  private async vectorizeWithPinecone(
+    document: Document,
+    chunks: LangDocument[],
+  ) {
+    if (!this.pineconeIndex) throw new Error('Pinecone not initialized');
+
     const vectors = await Promise.all(
       chunks.map(async (chunk, index) => {
-        // 임베딩 생성
         const embedding = await this.embeddings.embedQuery(chunk.pageContent);
         const vectorId = `${document.id}_chunk_${index}`;
 
@@ -132,32 +214,44 @@ export class VectorService implements OnModuleInit {
             frameworks: document.frameworks?.join(',') || '',
             chunkIndex: index,
             totalChunks: chunks.length,
-            // Pinecone에 검색용 콘텐츠 저장 (메타데이터 크기 제한 고려)
             content: chunk.pageContent.substring(0, 2000),
           } as VectorMetadata,
         };
       }),
     );
 
-    // 배치로 Pinecone에 업서트 (100개씩)
     const batchSize = 100;
     for (let i = 0; i < vectors.length; i += batchSize) {
       const batch = vectors.slice(i, i + batchSize);
-      await this.index.upsert(batch);
-      this.logger.debug(`Upserted batch ${i / batchSize + 1}`);
+      await this.pineconeIndex.upsert(batch);
     }
+  }
 
-    // DB 상태 업데이트
-    await this.documentRepository.update(documentId, {
-      isVectorized: true,
-      vectorId: `${document.id}_chunk_0`,
-      chunkCount: chunks.length,
+  private async vectorizeWithChroma(
+    document: Document,
+    chunks: LangDocument[],
+  ) {
+    if (!this.chromaStore) throw new Error('Chroma not initialized');
+
+    const docsWithMetadata = chunks.map((chunk, index) => {
+      return new LangDocument({
+        pageContent: chunk.pageContent,
+        metadata: {
+          documentId: document.id,
+          libraryId: document.libraryId,
+          libraryName: document.library?.name || '',
+          title: document.title,
+          url: document.url,
+          documentType: document.documentType,
+          frameworks: document.frameworks?.join(',') || '',
+          chunkIndex: index,
+          totalChunks: chunks.length,
+        },
+      });
     });
 
-    this.logger.log(
-      `✅ Vectorized document "${document.title}": ${chunks.length} chunks`,
-    );
-    return chunks.length;
+    const ids = chunks.map((_, index) => `${document.id}_chunk_${index}`);
+    await this.chromaStore.addDocuments(docsWithMetadata, { ids });
   }
 
   /**
@@ -195,8 +289,7 @@ export class VectorService implements OnModuleInit {
   }
 
   /**
-   * 유사도 검색 (Python의 database.as_retriever와 동일)
-   * search_kwargs={"k": 5}와 같은 역할
+   * 유사도 검색
    */
   async search(
     query: string,
@@ -207,29 +300,38 @@ export class VectorService implements OnModuleInit {
       topK?: number;
     } = {},
   ): Promise<SearchResult[]> {
-    const { libraryName, framework, documentType, topK = 5 } = options;
+    if (this.vectorStoreType === 'pinecone') {
+      return this.searchWithPinecone(query, options);
+    } else {
+      return this.searchWithChroma(query, options);
+    }
+  }
 
-    // 쿼리 임베딩 생성
+  private async searchWithPinecone(
+    query: string,
+    options: {
+      libraryName?: string;
+      framework?: string;
+      documentType?: string;
+      topK?: number;
+    },
+  ): Promise<SearchResult[]> {
+    if (!this.pineconeIndex) throw new Error('Pinecone not initialized');
+
+    const { libraryName, framework, documentType, topK = 5 } = options;
     const queryEmbedding = await this.embeddings.embedQuery(query);
 
-    // Pinecone 필터 구성
     const filter: Record<string, string> = {};
-    if (libraryName) {
-      filter.libraryName = libraryName;
-    }
-    if (documentType) {
-      filter.documentType = documentType;
-    }
+    if (libraryName) filter.libraryName = libraryName;
+    if (documentType) filter.documentType = documentType;
 
-    // Pinecone 쿼리 (Python의 retriever.invoke와 동일)
-    const results = await this.index.query({
+    const results = await this.pineconeIndex.query({
       vector: queryEmbedding,
       topK,
       includeMetadata: true,
       filter: Object.keys(filter).length > 0 ? filter : undefined,
     });
 
-    // 프레임워크 필터링 (Pinecone은 배열 contains 미지원)
     let matches = results.matches || [];
     if (framework) {
       matches = matches.filter((match) => {
@@ -239,7 +341,6 @@ export class VectorService implements OnModuleInit {
       });
     }
 
-    // SearchResult 형태로 변환
     return matches.map((match) => ({
       documentId: match.metadata?.documentId as string,
       libraryName: match.metadata?.libraryName as string,
@@ -251,8 +352,57 @@ export class VectorService implements OnModuleInit {
     }));
   }
 
+  private async searchWithChroma(
+    query: string,
+    options: {
+      libraryName?: string;
+      framework?: string;
+      documentType?: string;
+      topK?: number;
+    },
+  ): Promise<SearchResult[]> {
+    if (!this.chromaStore) throw new Error('Chroma not initialized');
+
+    const { libraryName, framework, documentType, topK = 5 } = options;
+
+    // Chroma 필터 구성
+    const whereFilter: Record<string, string> = {};
+    if (libraryName) whereFilter.libraryName = libraryName;
+    if (documentType) whereFilter.documentType = documentType;
+
+    const results = await this.chromaStore.similaritySearchWithScore(
+      query,
+      topK,
+      Object.keys(whereFilter).length > 0 ? whereFilter : undefined,
+    );
+
+    let searchResults = results.map(([doc, score]) => ({
+      documentId: (doc.metadata?.documentId as string) || '',
+      libraryName: (doc.metadata?.libraryName as string) || '',
+      title: (doc.metadata?.title as string) || '',
+      url: (doc.metadata?.url as string) || '',
+      content: doc.pageContent,
+      score: 1 - score, // Chroma는 거리를 반환하므로 유사도로 변환
+      documentType: (doc.metadata?.documentType as string) || '',
+    }));
+
+    // 프레임워크 필터링
+    if (framework) {
+      searchResults = searchResults.filter((result) => {
+        const doc = results.find(
+          ([d]) => d.metadata?.documentId === result.documentId,
+        );
+        const frameworks =
+          ((doc?.[0].metadata?.frameworks as string) || '').split(',') || [];
+        return frameworks.includes(framework) || frameworks.includes('all');
+      });
+    }
+
+    return searchResults;
+  }
+
   /**
-   * 고급 검색: 여러 쿼리로 검색 후 결과 병합 (Re-ranking)
+   * 고급 검색: 여러 쿼리로 검색 후 결과 병합
    */
   async advancedSearch(
     queries: string[],
@@ -264,16 +414,14 @@ export class VectorService implements OnModuleInit {
   ): Promise<SearchResult[]> {
     const { topK = 5 } = options;
 
-    // 여러 쿼리로 검색
     const allResults = await Promise.all(
       queries.map((query) => this.search(query, { ...options, topK })),
     );
 
-    // 결과 병합 및 중복 제거 (점수 기반)
     const resultMap = new Map<string, SearchResult>();
     for (const results of allResults) {
       for (const result of results) {
-        const key = `${result.documentId}_${result.content.substring(0, 50)}`;
+        const key = `${result.documentId}_${result.content?.substring(0, 50) || ''}`;
         const existing = resultMap.get(key);
         if (!existing || result.score > existing.score) {
           resultMap.set(key, result);
@@ -281,7 +429,6 @@ export class VectorService implements OnModuleInit {
       }
     }
 
-    // 점수순 정렬 후 상위 K개 반환
     return Array.from(resultMap.values())
       .sort((a, b) => b.score - a.score)
       .slice(0, topK);
@@ -301,7 +448,11 @@ export class VectorService implements OnModuleInit {
       (_, i) => `${documentId}_chunk_${i}`,
     );
 
-    await this.index.deleteMany(idsToDelete);
+    if (this.vectorStoreType === 'pinecone' && this.pineconeIndex) {
+      await this.pineconeIndex.deleteMany(idsToDelete);
+    } else if (this.chromaStore) {
+      await this.chromaStore.delete({ ids: idsToDelete });
+    }
 
     await this.documentRepository.update(documentId, {
       isVectorized: false,
@@ -328,27 +479,44 @@ export class VectorService implements OnModuleInit {
   }
 
   /**
-   * 인덱스 통계
+   * 인덱스/컬렉션 통계
    */
   async getIndexStats(): Promise<{
     totalVectors: number;
     dimension: number;
     indexFullness: number;
+    storeType: VectorStoreType;
   }> {
-    const stats = await this.index.describeIndexStats();
-    return {
-      totalVectors: stats.totalRecordCount || 0,
-      dimension: stats.dimension || 3072, // text-embedding-3-large
-      indexFullness: stats.indexFullness || 0,
-    };
+    if (this.vectorStoreType === 'pinecone' && this.pineconeIndex) {
+      const stats = await this.pineconeIndex.describeIndexStats();
+      return {
+        totalVectors: stats.totalRecordCount || 0,
+        dimension: stats.dimension || 3072,
+        indexFullness: stats.indexFullness || 0,
+        storeType: 'pinecone',
+      };
+    } else {
+      // Chroma는 별도의 stats API가 없으므로 기본값 반환
+      return {
+        totalVectors: -1, // 알 수 없음
+        dimension: 3072,
+        indexFullness: 0,
+        storeType: 'chroma',
+      };
+    }
   }
 
   /**
-   * 임베딩 모델 정보
+   * 현재 사용 중인 벡터 스토어 정보
    */
-  getEmbeddingInfo(): { model: string; dimensions: number } {
+  getVectorStoreInfo(): {
+    type: VectorStoreType;
+    embeddingModel: string;
+    dimensions: number;
+  } {
     return {
-      model: 'text-embedding-3-large',
+      type: this.vectorStoreType,
+      embeddingModel: 'text-embedding-3-large',
       dimensions: 3072,
     };
   }

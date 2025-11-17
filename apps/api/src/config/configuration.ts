@@ -14,6 +14,13 @@ export default () => ({
     apiKey: process.env.OPENAI_API_KEY,
   },
 
+  // Vector Store 설정 (chroma | pinecone)
+  vectorStore: {
+    type: process.env.VECTOR_STORE || 'chroma', // 기본값: chroma (로컬, 무료)
+    chromaUrl: process.env.CHROMA_URL || 'http://localhost:8000',
+    chromaCollection: process.env.CHROMA_COLLECTION || 'doc-assistant',
+  },
+
   pinecone: {
     apiKey: process.env.PINECONE_API_KEY,
     index: process.env.PINECONE_INDEX || 'doc-assistant',
