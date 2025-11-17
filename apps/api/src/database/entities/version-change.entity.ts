@@ -48,13 +48,29 @@ export class VersionChange {
 
   @Column({
     type: 'enum',
-    enum: ['breaking', 'deprecated', 'removed', 'added', 'changed', 'fixed', 'security'],
+    enum: [
+      'breaking',
+      'deprecated',
+      'removed',
+      'added',
+      'changed',
+      'fixed',
+      'security',
+    ],
   })
   changeType: ChangeType;
 
   @Column({
     type: 'enum',
-    enum: ['api', 'behavior', 'styling', 'performance', 'dependency', 'configuration', 'other'],
+    enum: [
+      'api',
+      'behavior',
+      'styling',
+      'performance',
+      'dependency',
+      'configuration',
+      'other',
+    ],
     default: 'other',
   })
   category: ChangeCategory;
@@ -93,4 +109,3 @@ export class VersionChange {
   @CreateDateColumn()
   createdAt: Date;
 }
-

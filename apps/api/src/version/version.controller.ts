@@ -1,0 +1,101 @@
+import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
+import { VersionService } from './version.service';
+import { ChangeType } from '../database/entities';
+
+@Controller('version')
+export class VersionController {
+  constructor(private readonly versionService: VersionService) {}
+
+  /**
+   * Changelog 문서에서 버전 변경사항 파싱
+   */
+  @Post('parse/:libraryIdOrName')
+  async parseChangelog(@Param('libraryIdOrName') libraryIdOrName: string) {
+    const count =
+      await this.versionService.parseChangelogForLibrary(libraryIdOrName);
+    return { parsed: count };
+  }
+
+  /**
+   * 라이브러리의 버전 목록 조회
+   */
+  @Get(':libraryIdOrName/versions')
+  async getVersions(@Param('libraryIdOrName') libraryIdOrName: string) {
+    return this.versionService.getVersionList(libraryIdOrName);
+  }
+
+  /**
+   * 특정 버전 또는 모든 변경사항 조회
+   */
+  @Get(':libraryIdOrName/changes')
+  async getChanges(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Query('version') version?: string,
+    @Query('type') changeType?: ChangeType,
+  ) {
+    return this.versionService.getVersionChanges(
+      libraryIdOrName,
+      version,
+      changeType,
+    );
+  }
+
+  /**
+   * 두 버전 간 비교
+   */
+  @Get(':libraryIdOrName/compare')
+  async compareVersions(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Query('from') fromVersion: string,
+    @Query('to') toVersion: string,
+  ) {
+    if (!fromVersion || !toVersion) {
+      return { error: 'from and to query parameters are required' };
+    }
+    return this.versionService.compareVersions(
+      libraryIdOrName,
+      fromVersion,
+      toVersion,
+    );
+  }
+
+  /**
+   * Breaking Changes 요약
+   */
+  @Get(':libraryIdOrName/breaking-changes')
+  async getBreakingChangesSummary(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Query('from') fromVersion: string,
+    @Query('to') toVersion: string,
+  ) {
+    if (!fromVersion || !toVersion) {
+      return { error: 'from and to query parameters are required' };
+    }
+    return this.versionService.getBreakingChangesSummary(
+      libraryIdOrName,
+      fromVersion,
+      toVersion,
+    );
+  }
+
+  /**
+   * 사용자 코드와 충돌 분석
+   */
+  @Post(':libraryIdOrName/analyze-conflicts')
+  async analyzeConflicts(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Body()
+    body: {
+      fromVersion: string;
+      toVersion: string;
+      code: string;
+    },
+  ) {
+    return this.versionService.analyzeConflicts(
+      libraryIdOrName,
+      body.fromVersion,
+      body.toVersion,
+      body.code,
+    );
+  }
+}

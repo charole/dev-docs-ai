@@ -6,6 +6,7 @@ import { DatabaseModule } from './database/database.module';
 import { CrawlerModule } from './crawler/crawler.module';
 import { VectorModule } from './vector/vector.module';
 import { AssistantModule } from './assistant/assistant.module';
+import { VersionModule } from './version/version.module';
 import { LinksModule } from './links/links.module';
 import { TrpcModule } from './trpc/trpc.module';
 
@@ -22,6 +23,7 @@ import { AppController } from './app.controller';
     CrawlerModule,
     VectorModule,
     AssistantModule,
+    VersionModule,
     LinksModule,
     TrpcModule,
   ],
