@@ -112,4 +112,24 @@ export class AssistantController {
     );
     return { guide };
   }
+
+  @Post('analyze-migration')
+  async analyzeMigration(
+    @Body()
+    body: {
+      libraryName: string;
+      fromVersion: string;
+      toVersion: string;
+      framework: string;
+      code: string;
+    },
+  ) {
+    return this.assistantService.analyzeCodeForMigration(
+      body.libraryName,
+      body.fromVersion,
+      body.toVersion,
+      body.code,
+      body.framework,
+    );
+  }
 }

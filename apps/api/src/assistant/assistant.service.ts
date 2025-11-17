@@ -19,6 +19,7 @@ import {
   Document,
 } from '../database/entities';
 import { VectorService } from '../vector/vector.service';
+import { VersionService } from '../version/version.service';
 
 export interface ChatContext {
   framework?: 'react' | 'vue' | 'angular' | 'vanilla';
@@ -71,6 +72,7 @@ export class AssistantService implements OnModuleInit {
     @InjectRepository(Document)
     private documentRepository: Repository<Document>,
     private vectorService: VectorService,
+    private versionService: VersionService,
     private configService: ConfigService,
   ) {
     const apiKey = this.configService.get<string>('openai.apiKey');
@@ -623,27 +625,69 @@ ${code}
     toVersion: string,
     framework: string,
   ): Promise<string> {
+    // 1. 벡터 검색으로 관련 문서 찾기
     const searchResults = await this.vectorService.search(
       `${libraryName} migration upgrade changelog ${fromVersion} ${toVersion}`,
       { libraryName, documentType: 'migration', topK: 5 },
     );
+    const docContext = searchResults
+      .map((result) => result.content)
+      .join('\n\n');
 
-    const context = searchResults.map((result) => result.content).join('\n\n');
+    // 2. VersionService에서 구조화된 변경사항 가져오기
+    let versionContext = '';
+    try {
+      const comparison = await this.versionService.compareVersions(
+        libraryName,
+        fromVersion,
+        toVersion,
+      );
+
+      if (comparison.totalBreakingChanges > 0) {
+        versionContext = `
+## 버전 변경사항 분석 결과
+- 총 Breaking Changes: ${comparison.totalBreakingChanges}개
+- 마이그레이션 복잡도: ${comparison.migrationComplexity}
+- 예상 소요 시간: ${comparison.estimatedEffort}
+
+### Breaking Changes:
+${comparison.breakingChanges.map((c) => `- [${c.category}] ${c.title}`).join('\n')}
+
+### Deprecated:
+${comparison.deprecations.map((c) => `- ${c.title}`).join('\n')}
+
+### Removed:
+${comparison.removals.map((c) => `- ${c.title}`).join('\n')}
+
+### New Features:
+${comparison.newFeatures
+  .slice(0, 5)
+  .map((c) => `- ${c.title}`)
+  .join('\n')}
+`;
+      }
+    } catch {
+      // VersionService 데이터가 없으면 문서 기반으로만 진행
+      this.logger.debug('No version change data available, using docs only');
+    }
 
     const prompt =
       ChatPromptTemplate.fromTemplate(`${libraryName}를 ${fromVersion}에서 ${toVersion}으로 업그레이드하는 가이드를 작성해주세요.
 
-참고 문서:
-${context}
+${versionContext ? `### 구조화된 변경사항 데이터:\n${versionContext}` : ''}
+
+### 참고 문서:
+${docContext || '관련 문서가 없습니다. 일반적인 마이그레이션 가이드를 제공합니다.'}
 
 프레임워크: ${framework}
 
 다음 내용을 포함해주세요:
 1. 📋 주요 변경사항 요약
-2. ⚠️ Breaking Changes
+2. ⚠️ Breaking Changes (가장 중요!)
 3. 📝 마이그레이션 단계별 가이드
 4. 💻 코드 변경 예시 (Before/After)
 5. 🔧 일반적인 이슈와 해결책
+6. ✅ 마이그레이션 체크리스트
 
 한국어로 상세하게 작성해주세요.`);
 
@@ -654,5 +698,96 @@ ${context}
     ]);
 
     return chain.invoke({});
+  }
+
+  /**
+   * 사용자 코드 마이그레이션 충돌 분석
+   */
+  async analyzeCodeForMigration(
+    libraryName: string,
+    fromVersion: string,
+    toVersion: string,
+    userCode: string,
+    framework: string,
+  ): Promise<{
+    conflicts: {
+      api: string;
+      issue: string;
+      severity: 'warning' | 'error';
+      suggestion: string;
+    }[];
+    safeToUpgrade: boolean;
+    aiAnalysis: string;
+  }> {
+    // 1. VersionService로 충돌 분석
+    let conflicts: {
+      api: string;
+      currentUsage: string;
+      issue: string;
+      severity: 'warning' | 'error';
+      suggestion: string;
+    }[] = [];
+    let safeToUpgrade = true;
+
+    try {
+      const analysis = await this.versionService.analyzeConflicts(
+        libraryName,
+        fromVersion,
+        toVersion,
+        userCode,
+      );
+      conflicts = analysis.conflicts;
+      safeToUpgrade = analysis.safeToUpgrade;
+    } catch {
+      this.logger.debug('Version service analysis unavailable');
+    }
+
+    // 2. AI로 추가 분석
+    const prompt = ChatPromptTemplate.fromTemplate(`
+당신은 ${libraryName} 마이그레이션 전문가입니다.
+
+사용자가 ${fromVersion}에서 ${toVersion}으로 업그레이드하려고 합니다.
+프레임워크: ${framework}
+
+사용자 코드:
+\`\`\`
+${userCode}
+\`\`\`
+
+${
+  conflicts.length > 0
+    ? `
+이미 감지된 충돌:
+${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
+`
+    : ''
+}
+
+다음을 분석해주세요:
+1. 코드에서 발견된 잠재적 마이그레이션 이슈
+2. 업그레이드 시 수정이 필요한 부분
+3. 구체적인 수정 방법
+
+한국어로 답변해주세요.
+`);
+
+    const chain = RunnableSequence.from([
+      prompt,
+      this.model,
+      new StringOutputParser(),
+    ]);
+
+    const aiAnalysis = await chain.invoke({});
+
+    return {
+      conflicts: conflicts.map((c) => ({
+        api: c.api,
+        issue: c.issue,
+        severity: c.severity,
+        suggestion: c.suggestion,
+      })),
+      safeToUpgrade,
+      aiAnalysis,
+    };
   }
 }

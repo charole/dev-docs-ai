@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AssistantService } from './assistant.service';
 import { AssistantController } from './assistant.controller';
 import { VectorModule } from '../vector/vector.module';
+import { VersionModule } from '../version/version.module';
 import {
   ChatSession,
   ChatMessage,
@@ -14,6 +15,7 @@ import {
   imports: [
     TypeOrmModule.forFeature([ChatSession, ChatMessage, Library, Document]),
     VectorModule,
+    VersionModule,
   ],
   providers: [AssistantService],
   controllers: [AssistantController],
