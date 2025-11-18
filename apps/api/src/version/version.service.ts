@@ -5,9 +5,9 @@ import {
   VersionChange,
   ChangeType,
   ChangeCategory,
-  Library,
-  Document,
-} from '../database/entities';
+} from '../database/entities/version-change.entity';
+import { Library } from '../database/entities/library.entity';
+import { Document } from '../database/entities/document.entity';
 
 export interface ParsedChange {
   version: string;
