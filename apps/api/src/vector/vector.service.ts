@@ -486,6 +486,7 @@ export class VectorService implements OnModuleInit {
     dimension: number;
     indexFullness: number;
     storeType: VectorStoreType;
+    collectionName?: string;
   }> {
     if (this.vectorStoreType === 'pinecone' && this.pineconeIndex) {
       const stats = await this.pineconeIndex.describeIndexStats();
@@ -496,13 +497,59 @@ export class VectorService implements OnModuleInit {
         storeType: 'pinecone',
       };
     } else {
-      // Chroma는 별도의 stats API가 없으므로 기본값 반환
-      return {
-        totalVectors: -1, // 알 수 없음
-        dimension: 3072,
-        indexFullness: 0,
-        storeType: 'chroma',
-      };
+      // Chroma HTTP API로 컬렉션 통계 조회
+      try {
+        const chromaUrl =
+          this.configService.get<string>('vectorStore.chromaUrl') ||
+          'http://localhost:8000';
+
+        // 컬렉션 목록에서 해당 컬렉션 찾기
+        const collectionsRes = await fetch(`${chromaUrl}/api/v1/collections`);
+        if (!collectionsRes.ok) throw new Error('Failed to fetch collections');
+
+        const collections = (await collectionsRes.json()) as Array<{
+          id: string;
+          name: string;
+        }>;
+        const collection = collections.find(
+          (c) => c.name === this.chromaCollectionName,
+        );
+
+        if (!collection) {
+          return {
+            totalVectors: 0,
+            dimension: 3072,
+            indexFullness: 0,
+            storeType: 'chroma',
+            collectionName: this.chromaCollectionName,
+          };
+        }
+
+        // 컬렉션 카운트 조회
+        const countRes = await fetch(
+          `${chromaUrl}/api/v1/collections/${collection.id}/count`,
+        );
+        if (!countRes.ok) throw new Error('Failed to fetch count');
+
+        const count = (await countRes.json()) as number;
+
+        return {
+          totalVectors: count,
+          dimension: 3072,
+          indexFullness: 0,
+          storeType: 'chroma',
+          collectionName: this.chromaCollectionName,
+        };
+      } catch (error) {
+        this.logger.warn(`Failed to get Chroma stats: ${error}`);
+        return {
+          totalVectors: -1,
+          dimension: 3072,
+          indexFullness: 0,
+          storeType: 'chroma',
+          collectionName: this.chromaCollectionName,
+        };
+      }
     }
   }
 
