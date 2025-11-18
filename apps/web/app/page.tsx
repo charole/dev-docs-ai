@@ -27,7 +27,8 @@ const features = [
   {
     icon: GitCompare,
     title: '버전 마이그레이션',
-    description: '버전 업그레이드 시 Breaking Changes와 대응 방법을 안내합니다.',
+    description:
+      '버전 업그레이드 시 Breaking Changes와 대응 방법을 안내합니다.',
     example: 'v30 → v34 마이그레이션 가이드',
   },
   {
@@ -90,8 +91,8 @@ export default function HomePage() {
       <section className="relative py-16 sm:py-24">
         <div className="max-w-6xl mx-auto px-4">
           <div className="max-w-3xl">
-            <div className="inline-flex items-center gap-2 text-sm text-[var(--secondary)] mb-4">
-              <Zap className="w-4 h-4 text-[var(--primary)]" />
+            <div className="inline-flex items-center gap-2 text-sm text-secondary mb-4">
+              <Zap className="w-4 h-4 text-primary" />
               <span>오픈소스 · 무료 · 가입 불필요</span>
             </div>
 
@@ -101,7 +102,7 @@ export default function HomePage() {
               <span className="gradient-text">AI로 검색하세요</span>
             </h1>
 
-            <p className="text-lg text-[var(--secondary)] mb-8 max-w-xl">
+            <p className="text-lg text-secondary mb-8 max-w-xl">
               AG Grid, Highcharts 등의 공식 문서를 벡터 DB에 인덱싱하여 자연어
               검색과 코드 분석을 제공합니다.
             </p>
@@ -127,39 +128,28 @@ export default function HomePage() {
       </section>
 
       {/* Terminal Demo */}
-      <section className="py-12 border-t border-[var(--border)]">
+      <section className="py-12 border-t border-border">
         <div className="max-w-6xl mx-auto px-4">
           <div className="terminal-box max-w-3xl">
             <div className="terminal-header">
-              <div
-                className="terminal-dot"
-                style={{ background: 'var(--accent-red)' }}
-              />
-              <div
-                className="terminal-dot"
-                style={{ background: 'var(--accent-yellow)' }}
-              />
-              <div
-                className="terminal-dot"
-                style={{ background: 'var(--accent-green)' }}
-              />
-              <span className="text-xs text-[var(--secondary)] ml-3">
-                DevDocs AI
-              </span>
+              <div className="terminal-dot bg-accent-red" />
+              <div className="terminal-dot bg-accent-yellow" />
+              <div className="terminal-dot bg-accent-green" />
+              <span className="text-xs text-secondary ml-3">DevDocs AI</span>
             </div>
             <div className="p-4 space-y-3 text-sm">
               <div className="flex items-start gap-3">
-                <span className="text-[var(--accent-green)]">❯</span>
+                <span className="text-accent-green">❯</span>
                 <span>AG Grid에서 특정 행만 편집 가능하게 하려면?</span>
               </div>
-              <div className="flex items-start gap-3 text-[var(--secondary)]">
-                <span className="text-[var(--accent-purple)]">◆</span>
+              <div className="flex items-start gap-3 text-secondary">
+                <span className="text-accent-purple">◆</span>
                 <div>
                   <p className="mb-2">
-                    <code className="text-[var(--accent-cyan)]">editable</code>{' '}
-                    콜백을 사용하세요:
+                    <code className="text-accent-cyan">editable</code> 콜백을
+                    사용하세요:
                   </p>
-                  <pre className="bg-[var(--background)] rounded p-3 overflow-x-auto">
+                  <pre className="bg-background rounded p-3 overflow-x-auto">
                     {`{
   field: 'price',
   editable: (params) => params.data.status === 'draft'
@@ -173,7 +163,7 @@ export default function HomePage() {
       </section>
 
       {/* Features */}
-      <section className="py-16 border-t border-[var(--border)]">
+      <section className="py-16 border-t border-border">
         <div className="max-w-6xl mx-auto px-4">
           <h2 className="text-2xl font-bold mb-8">주요 기능</h2>
 
@@ -183,18 +173,18 @@ export default function HomePage() {
               return (
                 <div
                   key={feature.title}
-                  className="feature-card p-5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--card-hover)] transition-all"
+                  className="feature-card p-5 rounded-xl border border-border bg-card hover:bg-card-hover transition-all"
                 >
                   <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center shrink-0">
-                      <Icon className="w-5 h-5 text-[var(--primary)]" />
+                    <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <Icon className="w-5 h-5 text-primary" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="font-semibold mb-1">{feature.title}</h3>
-                      <p className="text-sm text-[var(--secondary)] mb-2">
+                      <p className="text-sm text-secondary mb-2">
                         {feature.description}
                       </p>
-                      <code className="text-xs bg-[var(--background)] px-2 py-1 rounded text-[var(--accent-cyan)]">
+                      <code className="text-xs bg-background px-2 py-1 rounded text-accent-cyan">
                         {feature.example}
                       </code>
                     </div>
@@ -207,13 +197,13 @@ export default function HomePage() {
       </section>
 
       {/* Libraries */}
-      <section className="py-16 border-t border-[var(--border)]">
+      <section className="py-16 border-t border-border">
         <div className="max-w-6xl mx-auto px-4">
           <div className="flex items-center justify-between mb-8">
             <h2 className="text-2xl font-bold">지원 라이브러리</h2>
             <Link
               href="/libraries"
-              className="text-sm text-[var(--primary)] hover:underline"
+              className="text-sm text-primary hover:underline"
             >
               전체 보기 →
             </Link>
@@ -223,29 +213,25 @@ export default function HomePage() {
             {libraries.map((lib) => (
               <div
                 key={lib.name}
-                className="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]"
+                className="p-4 rounded-xl border border-border bg-card"
               >
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold">{lib.name}</h3>
-                  <span className="text-xs text-[var(--secondary)]">
-                    {lib.version}
-                  </span>
+                  <span className="text-xs text-secondary">{lib.version}</span>
                 </div>
-                <p className="text-sm text-[var(--secondary)] mb-3">
-                  {lib.description}
-                </p>
+                <p className="text-sm text-secondary mb-3">{lib.description}</p>
                 <div className="flex items-center gap-1.5">
                   {lib.status === 'ready' ? (
                     <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent-green)]" />
-                      <span className="text-xs text-[var(--accent-green)]">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-accent-green" />
+                      <span className="text-xs text-accent-green">
                         인덱싱 완료
                       </span>
                     </>
                   ) : (
                     <>
-                      <div className="w-3.5 h-3.5 border-2 border-[var(--accent-yellow)] border-t-transparent rounded-full animate-spin" />
-                      <span className="text-xs text-[var(--accent-yellow)]">
+                      <div className="w-3.5 h-3.5 border-2 border-accent-yellow border-t-transparent rounded-full animate-spin" />
+                      <span className="text-xs text-accent-yellow">
                         인덱싱 중
                       </span>
                     </>
@@ -258,7 +244,7 @@ export default function HomePage() {
       </section>
 
       {/* Use Cases */}
-      <section className="py-16 border-t border-[var(--border)]">
+      <section className="py-16 border-t border-border">
         <div className="max-w-6xl mx-auto px-4">
           <h2 className="text-2xl font-bold mb-8">이런 질문에 답해드려요</h2>
 
@@ -266,17 +252,15 @@ export default function HomePage() {
             {useCases.map((useCase) => (
               <div
                 key={useCase.title}
-                className="p-5 rounded-xl border border-[var(--border)] bg-[var(--card)]"
+                className="p-5 rounded-xl border border-border bg-card"
               >
                 <h3 className="font-semibold mb-2">{useCase.title}</h3>
-                <p className="text-sm text-[var(--secondary)] mb-3">
+                <p className="text-sm text-secondary mb-3">
                   {useCase.description}
                 </p>
                 <div className="flex items-center gap-2 text-xs">
-                  <Terminal className="w-3.5 h-3.5 text-[var(--accent-purple)]" />
-                  <code className="text-[var(--secondary)]">
-                    {useCase.command}
-                  </code>
+                  <Terminal className="w-3.5 h-3.5 text-accent-purple" />
+                  <code className="text-secondary">{useCase.command}</code>
                 </div>
               </div>
             ))}
@@ -285,10 +269,10 @@ export default function HomePage() {
       </section>
 
       {/* CTA */}
-      <section className="py-16 border-t border-[var(--border)]">
+      <section className="py-16 border-t border-border">
         <div className="max-w-6xl mx-auto px-4 text-center">
           <h2 className="text-2xl font-bold mb-3">지금 시작하세요</h2>
-          <p className="text-[var(--secondary)] mb-6">
+          <p className="text-secondary mb-6">
             별도 가입 없이 바로 사용할 수 있습니다
           </p>
           <Link
@@ -302,10 +286,10 @@ export default function HomePage() {
       </section>
 
       {/* Footer */}
-      <footer className="py-6 border-t border-[var(--border)]">
-        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[var(--secondary)]">
+      <footer className="py-6 border-t border-border">
+        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-secondary">
           <div className="flex items-center gap-2">
-            <Zap className="w-4 h-4 text-[var(--primary)]" />
+            <Zap className="w-4 h-4 text-primary" />
             <span>DevDocs AI</span>
           </div>
           <div className="flex items-center gap-4">
@@ -313,11 +297,11 @@ export default function HomePage() {
               href="https://github.com"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-[var(--foreground)] transition-colors"
+              className="hover:text-foreground transition-colors"
             >
               GitHub
             </a>
-            <span className="text-[var(--border)]">|</span>
+            <span className="text-border">|</span>
             <span>SSU Portfolio</span>
           </div>
         </div>

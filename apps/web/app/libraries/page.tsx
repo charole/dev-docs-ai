@@ -1,5 +1,4 @@
 import { Suspense } from 'react';
-import { Header } from '../../components/layout/header';
 import {
   LibraryCard,
   LibraryCardSkeleton,
@@ -58,7 +57,7 @@ async function LibraryList() {
   if (libraries.length === 0) {
     return (
       <div className="text-center py-16">
-        <p className="text-[var(--secondary)]">등록된 라이브러리가 없습니다.</p>
+        <p className="text-secondary">등록된 라이브러리가 없습니다.</p>
       </div>
     );
   }
@@ -74,15 +73,13 @@ async function LibraryList() {
 
 export default function LibrariesPage() {
   return (
-    <div className="min-h-screen bg-[var(--background)]">
-      <Header />
-
+    <div className="min-h-screen bg-background">
       <main className="max-w-6xl mx-auto px-4 py-12">
         <div className="mb-10">
           <h1 className="text-3xl font-bold mb-3">
             지원 <span className="gradient-text">라이브러리</span>
           </h1>
-          <p className="text-[var(--secondary)]">
+          <p className="text-secondary">
             AI 어시스턴트가 지원하는 개발 라이브러리 목록입니다. 각 라이브러리에
             대해 질문하고, 코드 리뷰를 받고, 마이그레이션 가이드를 확인하세요.
           </p>

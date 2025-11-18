@@ -31,10 +31,10 @@ export function Header() {
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--background)]/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-sm">
       <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[var(--primary)] to-[var(--accent-purple)] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg bg-linear-to-br from-primary to-accent-purple flex items-center justify-center">
             <Zap className="w-4 h-4 text-white" />
           </div>
           <span className="text-lg font-semibold">DevDocs AI</span>
@@ -54,8 +54,8 @@ export function Header() {
                 href={item.href}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
-                    : 'text-[var(--secondary)] hover:text-[var(--foreground)] hover:bg-[var(--card)]'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-secondary hover:text-foreground hover:bg-card'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -69,7 +69,7 @@ export function Header() {
           {/* Theme Toggle */}
           <button
             onClick={toggleTheme}
-            className="p-2 rounded-md hover:bg-[var(--card)] transition-colors text-[var(--secondary)] hover:text-[var(--foreground)]"
+            className="p-2 rounded-md hover:bg-card transition-colors text-secondary hover:text-foreground"
             aria-label="테마 변경"
           >
             <Sun className="w-5 h-5 hidden dark:block" />
@@ -79,7 +79,7 @@ export function Header() {
           {/* Mobile Menu Button */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden p-2 rounded-md hover:bg-[var(--card)] transition-colors"
+            className="md:hidden p-2 rounded-md hover:bg-card transition-colors"
             aria-label="메뉴 열기"
           >
             {isMenuOpen ? (
@@ -93,7 +93,7 @@ export function Header() {
 
       {/* Mobile Navigation */}
       {isMenuOpen && (
-        <nav className="md:hidden border-t border-[var(--border)] bg-[var(--background)]">
+        <nav className="md:hidden border-t border-border bg-background">
           <div className="max-w-6xl mx-auto px-4 py-2">
             {navItems.map((item) => {
               const isActive =
@@ -108,8 +108,8 @@ export function Header() {
                   onClick={() => setIsMenuOpen(false)}
                   className={`flex items-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
                     isActive
-                      ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
-                      : 'text-[var(--secondary)] hover:text-[var(--foreground)] hover:bg-[var(--card)]'
+                      ? 'bg-primary/10 text-primary'
+                      : 'text-secondary hover:text-foreground hover:bg-card'
                   }`}
                 >
                   <Icon className="w-4 h-4" />

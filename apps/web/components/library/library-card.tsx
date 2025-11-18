@@ -18,7 +18,7 @@ const frameworkColors: Record<string, string> = {
 
 export function LibraryCard({ library }: LibraryCardProps) {
   return (
-    <div className="card p-5 hover:border-[var(--primary)]/50 transition-colors">
+    <div className="card p-5 hover:border-primary/50 transition-colors">
       <div className="flex items-start gap-4">
         {library.logoUrl ? (
           <div className="w-11 h-11 rounded-lg bg-white p-1.5 shrink-0">
@@ -32,14 +32,14 @@ export function LibraryCard({ library }: LibraryCardProps) {
             />
           </div>
         ) : (
-          <div className="w-11 h-11 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5 text-[var(--primary)]" />
+          <div className="w-11 h-11 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+            <Package className="w-5 h-5 text-primary" />
           </div>
         )}
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <h3 className="font-semibold group-hover:text-[var(--primary)] transition-colors">
+            <h3 className="font-semibold group-hover:text-primary transition-colors">
               {library.displayName}
             </h3>
             {library.latestVersion && (
@@ -47,7 +47,7 @@ export function LibraryCard({ library }: LibraryCardProps) {
             )}
           </div>
 
-          <p className="text-sm text-[var(--secondary)] line-clamp-2 mb-3">
+          <p className="text-sm text-secondary line-clamp-2 mb-3">
             {library.description}
           </p>
 
@@ -56,8 +56,7 @@ export function LibraryCard({ library }: LibraryCardProps) {
               <span
                 key={framework}
                 className={`text-xs px-2 py-0.5 rounded-full border ${
-                  frameworkColors[framework] ||
-                  'bg-[var(--card)] border-[var(--border)]'
+                  frameworkColors[framework] || 'bg-card border-border'
                 }`}
               >
                 {framework}
@@ -89,14 +88,14 @@ export function LibraryCardSkeleton() {
   return (
     <div className="card p-5 animate-pulse">
       <div className="flex items-start gap-4">
-        <div className="w-11 h-11 rounded-lg bg-[var(--border)]" />
+        <div className="w-11 h-11 rounded-lg bg-border" />
         <div className="flex-1">
-          <div className="h-5 w-28 bg-[var(--border)] rounded mb-2" />
-          <div className="h-4 w-full bg-[var(--border)] rounded mb-1" />
-          <div className="h-4 w-2/3 bg-[var(--border)] rounded mb-3" />
+          <div className="h-5 w-28 bg-border rounded mb-2" />
+          <div className="h-4 w-full bg-border rounded mb-1" />
+          <div className="h-4 w-2/3 bg-border rounded mb-3" />
           <div className="flex gap-1.5">
-            <div className="h-5 w-14 bg-[var(--border)] rounded-full" />
-            <div className="h-5 w-14 bg-[var(--border)] rounded-full" />
+            <div className="h-5 w-14 bg-border rounded-full" />
+            <div className="h-5 w-14 bg-border rounded-full" />
           </div>
         </div>
       </div>

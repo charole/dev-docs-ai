@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { Header } from '../../components/layout/header';
 import {
   Code2,
   GitCompare,
@@ -105,8 +104,6 @@ export default function ToolsPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
-
       <main className="max-w-5xl mx-auto px-4 py-12">
         <div className="mb-10">
           <h1 className="text-3xl font-bold mb-3">
@@ -171,7 +168,7 @@ export default function ToolsPage() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[var(--secondary)]" />
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-secondary" />
                 </div>
               </div>
 
@@ -183,7 +180,7 @@ export default function ToolsPage() {
                   <select
                     value={selectedFramework}
                     onChange={(e) => setSelectedFramework(e.target.value)}
-                    className="w-full appearance-none bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2.5 cursor-pointer hover:border-[var(--primary)] transition-colors"
+                    className="w-full appearance-none bg-card border border-border rounded-lg px-3 py-2.5 cursor-pointer hover:border-primary transition-colors"
                   >
                     {frameworks.map((fw) => (
                       <option key={fw} value={fw}>
@@ -191,7 +188,7 @@ export default function ToolsPage() {
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[var(--secondary)]" />
+                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-secondary" />
                 </div>
               </div>
             </div>
@@ -206,7 +203,7 @@ export default function ToolsPage() {
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
                     placeholder="분석할 코드를 붙여넣으세요..."
-                    className="w-full h-80 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 font-mono text-sm resize-none focus:border-[var(--primary)] focus:ring-2 focus:ring-[var(--primary-glow)] transition-all"
+                    className="w-full h-80 bg-card border border-border rounded-lg p-4 font-mono text-sm resize-none focus:border-primary focus:ring-2 focus:ring-primary-glow transition-all"
                   />
                 </div>
 
@@ -239,7 +236,7 @@ export default function ToolsPage() {
                       <select
                         value={fromVersion}
                         onChange={(e) => setFromVersion(e.target.value)}
-                        className="w-full appearance-none bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2.5 cursor-pointer hover:border-[var(--primary)] transition-colors"
+                        className="w-full appearance-none bg-card border border-border rounded-lg px-3 py-2.5 cursor-pointer hover:border-primary transition-colors"
                       >
                         <option value="">선택하세요</option>
                         {currentLibrary.versions.map((v) => (
@@ -248,7 +245,7 @@ export default function ToolsPage() {
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[var(--secondary)]" />
+                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-secondary" />
                     </div>
                   </div>
 
@@ -260,7 +257,7 @@ export default function ToolsPage() {
                       <select
                         value={toVersion}
                         onChange={(e) => setToVersion(e.target.value)}
-                        className="w-full appearance-none bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2.5 cursor-pointer hover:border-[var(--primary)] transition-colors"
+                        className="w-full appearance-none bg-card border border-border rounded-lg px-3 py-2.5 cursor-pointer hover:border-primary transition-colors"
                       >
                         <option value="">선택하세요</option>
                         {currentLibrary.versions.map((v) => (
@@ -269,14 +266,14 @@ export default function ToolsPage() {
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-[var(--secondary)]" />
+                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-secondary" />
                     </div>
                   </div>
                 </div>
 
-                <div className="card p-4 bg-[var(--background)]">
+                <div className="card p-4 bg-background">
                   <h3 className="font-medium mb-2">마이그레이션 정보</h3>
-                  <p className="text-sm text-[var(--secondary)]">
+                  <p className="text-sm text-secondary">
                     {fromVersion && toVersion
                       ? `${currentLibrary.displayName} v${fromVersion} → v${toVersion} 업그레이드 가이드를 생성합니다.`
                       : '현재 버전과 대상 버전을 선택해주세요.'}
@@ -305,8 +302,8 @@ export default function ToolsPage() {
           </div>
 
           {/* Result Section */}
-          <div className="card bg-[var(--background)] border-[var(--border)]">
-            <div className="flex items-center justify-between p-4 border-b border-[var(--border)]">
+          <div className="card bg-background border-border">
+            <div className="flex items-center justify-between p-4 border-b border-border">
               <h3 className="font-semibold">결과</h3>
               {result && (
                 <button
@@ -315,7 +312,7 @@ export default function ToolsPage() {
                 >
                   {copied ? (
                     <>
-                      <Check className="w-4 h-4 mr-1 text-[var(--accent-green)]" />
+                      <Check className="w-4 h-4 mr-1 text-accent-green" />
                       복사됨
                     </>
                   ) : (
@@ -332,9 +329,7 @@ export default function ToolsPage() {
               {isLoading ? (
                 <div className="flex flex-col items-center justify-center h-full">
                   <div className="spinner w-10 h-10 mb-4" />
-                  <p className="text-[var(--secondary)]">
-                    AI가 분석 중입니다...
-                  </p>
+                  <p className="text-secondary">AI가 분석 중입니다...</p>
                 </div>
               ) : result ? (
                 <div className="markdown-content animate-fade-in">
@@ -347,14 +342,14 @@ export default function ToolsPage() {
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center h-full text-center">
-                  <div className="w-16 h-16 rounded-2xl bg-[var(--card)] flex items-center justify-center mb-4">
+                  <div className="w-16 h-16 rounded-2xl bg-card flex items-center justify-center mb-4">
                     {activeTab === 'code-review' ? (
-                      <Code2 className="w-8 h-8 text-[var(--secondary)]" />
+                      <Code2 className="w-8 h-8 text-secondary" />
                     ) : (
-                      <GitCompare className="w-8 h-8 text-[var(--secondary)]" />
+                      <GitCompare className="w-8 h-8 text-secondary" />
                     )}
                   </div>
-                  <p className="text-[var(--secondary)]">
+                  <p className="text-secondary">
                     {activeTab === 'code-review'
                       ? '코드를 입력하고 분석 버튼을 클릭하세요'
                       : '버전을 선택하고 가이드 생성 버튼을 클릭하세요'}

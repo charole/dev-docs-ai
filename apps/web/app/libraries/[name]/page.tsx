@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Header } from '../../../components/layout/header';
 import {
   ArrowLeft,
   ExternalLink,
@@ -61,8 +60,7 @@ const frameworkBadgeColors: Record<string, string> = {
   react: 'bg-[#61DAFB]/10 text-[#61DAFB] border-[#61DAFB]/30',
   vue: 'bg-[#42B883]/10 text-[#42B883] border-[#42B883]/30',
   angular: 'bg-[#DD0031]/10 text-[#DD0031] border-[#DD0031]/30',
-  vanilla:
-    'bg-[var(--accent-yellow)]/10 text-[var(--accent-yellow)] border-[var(--accent-yellow)]/30',
+  vanilla: 'bg-accent-yellow/10 text-accent-yellow border-accent-yellow/30',
 };
 
 const quickActions = [
@@ -71,21 +69,21 @@ const quickActions = [
     title: 'AI에게 질문하기',
     description: '사용법, 설정, 문제 해결 등 무엇이든 물어보세요',
     href: (name: string) => `/chat?library=${name}`,
-    color: 'var(--primary)',
+    colorClass: 'bg-primary/20 text-primary',
   },
   {
     icon: Code2,
     title: '코드 리뷰 받기',
     description: '작성한 코드를 AI가 분석하고 개선점을 제안합니다',
     href: (name: string) => `/chat?library=${name}&intent=review`,
-    color: 'var(--accent-green)',
+    colorClass: 'bg-accent-green/20 text-accent-green',
   },
   {
     icon: GitCompare,
     title: '마이그레이션 가이드',
     description: '버전 업그레이드 시 필요한 변경사항을 확인하세요',
     href: (name: string) => `/chat?library=${name}&intent=migration`,
-    color: 'var(--accent-purple)',
+    colorClass: 'bg-accent-purple/20 text-accent-purple',
   },
 ];
 
@@ -134,14 +132,12 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
   const topics = popularTopics[name as keyof typeof popularTopics] || [];
 
   return (
-    <div className="min-h-screen bg-[var(--background)]">
-      <Header />
-
+    <div className="min-h-screen bg-background">
       <main className="max-w-6xl mx-auto px-4 py-8">
         {/* Back Link */}
         <Link
           href="/libraries"
-          className="inline-flex items-center gap-2 text-[var(--secondary)] hover:text-[var(--foreground)] mb-6 transition-colors"
+          className="inline-flex items-center gap-2 text-secondary hover:text-foreground mb-6 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           라이브러리 목록으로
@@ -151,7 +147,7 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
         <div className="card p-8 mb-8">
           <div className="flex flex-col md:flex-row gap-6">
             {/* Logo */}
-            <div className="flex-shrink-0">
+            <div className="shrink-0">
               {library.logoUrl ? (
                 <div className="w-24 h-24 rounded-2xl bg-white p-2 relative">
                   <Image
@@ -163,8 +159,8 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
                   />
                 </div>
               ) : (
-                <div className="w-24 h-24 rounded-2xl bg-[var(--primary-glow)] flex items-center justify-center">
-                  <Package className="w-12 h-12 text-[var(--primary)]" />
+                <div className="w-24 h-24 rounded-2xl bg-primary-glow flex items-center justify-center">
+                  <Package className="w-12 h-12 text-primary" />
                 </div>
               )}
             </div>
@@ -180,7 +176,7 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
                 )}
               </div>
 
-              <p className="text-[var(--secondary)] mb-4 max-w-2xl">
+              <p className="text-secondary mb-4 max-w-2xl">
                 {library.description}
               </p>
 
@@ -190,8 +186,7 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
                   <span
                     key={framework}
                     className={`px-3 py-1 rounded-full border text-sm font-medium ${
-                      frameworkBadgeColors[framework] ||
-                      'bg-[var(--card)] border-[var(--border)]'
+                      frameworkBadgeColors[framework] || 'bg-card border-border'
                     }`}
                   >
                     {framework.charAt(0).toUpperCase() + framework.slice(1)}
@@ -237,17 +232,14 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
                   className="card p-5 group hover:translate-y-[-2px] transition-all"
                 >
                   <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
-                    style={{ backgroundColor: `${action.color}20` }}
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${action.colorClass}`}
                   >
-                    <Icon className="w-5 h-5" style={{ color: action.color }} />
+                    <Icon className="w-5 h-5" />
                   </div>
-                  <h3 className="font-semibold mb-1 group-hover:text-[var(--primary)] transition-colors">
+                  <h3 className="font-semibold mb-1 group-hover:text-primary transition-colors">
                     {action.title}
                   </h3>
-                  <p className="text-sm text-[var(--secondary)]">
-                    {action.description}
-                  </p>
+                  <p className="text-sm text-secondary">{action.description}</p>
                 </Link>
               );
             })}
@@ -263,15 +255,15 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
                 <Link
                   key={topic.title}
                   href={`/chat?library=${library.name}&q=${encodeURIComponent(topic.query)}`}
-                  className="card p-4 flex items-center gap-3 group hover:border-[var(--primary)]"
+                  className="card p-4 flex items-center gap-3 group hover:border-primary"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-[var(--primary-glow)] flex items-center justify-center flex-shrink-0">
-                    <BookOpen className="w-4 h-4 text-[var(--primary)]" />
+                  <div className="w-8 h-8 rounded-lg bg-primary-glow flex items-center justify-center shrink-0">
+                    <BookOpen className="w-4 h-4 text-primary" />
                   </div>
-                  <span className="text-sm font-medium group-hover:text-[var(--primary)] transition-colors">
+                  <span className="text-sm font-medium group-hover:text-primary transition-colors">
                     {topic.title}
                   </span>
-                  <Zap className="w-4 h-4 text-[var(--secondary)] ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
+                  <Zap className="w-4 h-4 text-secondary ml-auto opacity-0 group-hover:opacity-100 transition-opacity" />
                 </Link>
               ))}
             </div>
@@ -279,11 +271,11 @@ export default async function LibraryDetailPage({ params }: LibraryPageProps) {
         )}
 
         {/* CTA */}
-        <section className="card p-8 text-center bg-gradient-to-r from-[var(--primary-glow)] to-transparent">
+        <section className="card p-8 text-center bg-linear-to-r from-primary-glow to-transparent">
           <h2 className="text-2xl font-bold mb-3">
             {library.displayName}에 대해 더 알고 싶으신가요?
           </h2>
-          <p className="text-[var(--secondary)] mb-6">
+          <p className="text-secondary mb-6">
             AI 어시스턴트에게 무엇이든 물어보세요. 공식 문서 기반의 정확한
             답변을 제공합니다.
           </p>
