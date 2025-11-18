@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, MoreThan, LessThan } from 'typeorm';
+import { Repository } from 'typeorm';
 import {
   VersionChange,
   ChangeType,
@@ -85,7 +85,7 @@ export class VersionService {
     let totalParsed = 0;
 
     for (const doc of changelogDocs) {
-      const changes = this.parseChangelogContent(doc.content, library.name);
+      const changes = this.parseChangelogContent(doc.content);
 
       for (const change of changes) {
         // 중복 체크
@@ -117,10 +117,7 @@ export class VersionService {
   /**
    * Changelog 텍스트 파싱
    */
-  private parseChangelogContent(
-    content: string,
-    libraryName: string,
-  ): ParsedChange[] {
+  private parseChangelogContent(content: string): ParsedChange[] {
     const changes: ParsedChange[] = [];
     const lines = content.split('\n');
 
