@@ -830,6 +830,56 @@ export class CrawlerService {
         },
         isActive: true,
       },
+      {
+        name: 'trpc',
+        displayName: 'tRPC',
+        description:
+          'End-to-end typesafe APIs made easy. Build full-stack TypeScript applications with type safety from backend to frontend.',
+        officialUrl: 'https://trpc.io',
+        docsUrl: 'https://trpc.io/docs/',
+        githubUrl: 'https://github.com/trpc/trpc',
+        npmPackage: '@trpc/server',
+        latestVersion: '11.0.0',
+        supportedFrameworks: ['react', 'vanilla'] as FrameworkType[],
+        logoUrl: 'https://trpc.io/img/logo.svg',
+        crawlConfig: {
+          baseUrl: 'https://trpc.io/docs/',
+          sitemapUrl: 'https://trpc.io/sitemap.xml',
+          patterns: ['trpc\\.io/docs/'],
+          excludePatterns: ['/blog/', '\\.pdf$', '/sponsor/', '/awesome-trpc/'],
+          maxDepth: 5,
+          maxPages: 500,
+        },
+        isActive: true,
+      },
+      {
+        name: 'tanstack-query',
+        displayName: 'TanStack Query (React Query)',
+        description:
+          'Powerful asynchronous state management for TS/JS, React, Solid, Vue, Svelte and Angular. Fetch, cache and update data with ease.',
+        officialUrl: 'https://tanstack.com/query',
+        docsUrl: 'https://tanstack.com/query/latest/docs/',
+        githubUrl: 'https://github.com/TanStack/query',
+        npmPackage: '@tanstack/react-query',
+        latestVersion: '5.62.0',
+        supportedFrameworks: [
+          'react',
+          'vue',
+          'angular',
+          'vanilla',
+        ] as FrameworkType[],
+        logoUrl:
+          'https://tanstack.com/_build/assets/logo-color-600w-Bx4vtR8J.png',
+        crawlConfig: {
+          baseUrl: 'https://tanstack.com/query/latest/docs/',
+          sitemapUrl: 'https://tanstack.com/sitemap.xml',
+          patterns: ['tanstack\\.com/query/'],
+          excludePatterns: ['/blog/', '\\.pdf$', '/sponsor/', '/v4/', '/v3/'],
+          maxDepth: 5,
+          maxPages: 800,
+        },
+        isActive: true,
+      },
     ];
 
     const savedLibraries: Library[] = [];
