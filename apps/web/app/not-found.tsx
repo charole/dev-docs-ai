@@ -5,13 +5,13 @@ import { Home, ArrowLeft } from 'lucide-react';
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-[var(--background)] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-background flex items-center justify-center px-4">
       <div className="text-center">
         <h1 className="text-9xl font-bold gradient-text mb-4">404</h1>
         <h2 className="text-2xl font-semibold mb-2">
           페이지를 찾을 수 없습니다
         </h2>
-        <p className="text-[var(--secondary)] mb-8">
+        <p className="text-secondary mb-8">
           요청하신 페이지가 존재하지 않거나 이동되었습니다.
         </p>
         <div className="flex justify-center gap-4">

@@ -100,10 +100,11 @@ export default function ToolsPage() {
     }
   };
 
-  const currentLibrary = libraries.find((l) => l.name === selectedLibrary) ?? libraries[0]!;
+  const currentLibrary =
+    libraries.find((l) => l.name === selectedLibrary) ?? libraries[0]!;
 
   return (
-    <div className="min-h-screen bg-[var(--background)]">
+    <div className="min-h-screen bg-background">
       <Header />
 
       <main className="max-w-5xl mx-auto px-4 py-12">
@@ -111,7 +112,7 @@ export default function ToolsPage() {
           <h1 className="text-3xl font-bold mb-3">
             AI <span className="gradient-text">개발 도구</span>
           </h1>
-          <p className="text-[var(--secondary)]">
+          <p className="text-secondary">
             코드 리뷰, 마이그레이션 가이드 등 개발에 필요한 AI 도구를
             활용하세요.
           </p>
@@ -126,8 +127,8 @@ export default function ToolsPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium transition-all ${
               activeTab === 'code-review'
-                ? 'bg-[var(--primary)] text-white'
-                : 'bg-[var(--card)] text-[var(--secondary)] hover:text-[var(--foreground)]'
+                ? 'bg-primary text-white'
+                : 'bg-card text-secondary hover:text-foreground'
             }`}
           >
             <Code2 className="w-4 h-4" />
@@ -140,8 +141,8 @@ export default function ToolsPage() {
             }}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-lg font-medium transition-all ${
               activeTab === 'migration'
-                ? 'bg-[var(--primary)] text-white'
-                : 'bg-[var(--card)] text-[var(--secondary)] hover:text-[var(--foreground)]'
+                ? 'bg-primary text-white'
+                : 'bg-card text-secondary hover:text-foreground'
             }`}
           >
             <GitCompare className="w-4 h-4" />
@@ -162,7 +163,7 @@ export default function ToolsPage() {
                   <select
                     value={selectedLibrary}
                     onChange={(e) => setSelectedLibrary(e.target.value)}
-                    className="w-full appearance-none bg-[var(--card)] border border-[var(--border)] rounded-lg px-3 py-2.5 cursor-pointer hover:border-[var(--primary)] transition-colors"
+                    className="w-full appearance-none bg-card border border-border rounded-lg px-3 py-2.5 cursor-pointer hover:border-primary transition-colors"
                   >
                     {libraries.map((lib) => (
                       <option key={lib.name} value={lib.name}>
