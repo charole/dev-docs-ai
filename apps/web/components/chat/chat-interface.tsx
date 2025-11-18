@@ -383,7 +383,7 @@ export function ChatInterface({
                       }`}
                     >
                       {message.role === 'user' ? (
-                        <p className="text-sm whitespace-pre-wrap break-words">
+                        <p className="text-sm whitespace-pre-wrap wrap-break-word">
                           {message.content}
                         </p>
                       ) : (
