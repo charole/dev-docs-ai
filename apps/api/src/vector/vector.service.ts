@@ -497,19 +497,22 @@ export class VectorService implements OnModuleInit {
         storeType: 'pinecone',
       };
     } else {
-      // Chroma HTTP API로 컬렉션 통계 조회
+      // Chroma v2 HTTP API로 컬렉션 통계 조회
       try {
         const chromaUrl =
           this.configService.get<string>('vectorStore.chromaUrl') ||
           'http://localhost:8000';
 
-        // 컬렉션 목록에서 해당 컬렉션 찾기
-        const collectionsRes = await fetch(`${chromaUrl}/api/v1/collections`);
+        // v2 API: 컬렉션 목록에서 해당 컬렉션 찾기
+        const collectionsRes = await fetch(
+          `${chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections`,
+        );
         if (!collectionsRes.ok) throw new Error('Failed to fetch collections');
 
         const collections = (await collectionsRes.json()) as Array<{
           id: string;
           name: string;
+          dimension: number;
         }>;
         const collection = collections.find(
           (c) => c.name === this.chromaCollectionName,
@@ -525,9 +528,9 @@ export class VectorService implements OnModuleInit {
           };
         }
 
-        // 컬렉션 카운트 조회
+        // v2 API: 컬렉션 카운트 조회
         const countRes = await fetch(
-          `${chromaUrl}/api/v1/collections/${collection.id}/count`,
+          `${chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${collection.id}/count`,
         );
         if (!countRes.ok) throw new Error('Failed to fetch count');
 
@@ -535,7 +538,7 @@ export class VectorService implements OnModuleInit {
 
         return {
           totalVectors: count,
-          dimension: 3072,
+          dimension: collection.dimension || 3072,
           indexFullness: 0,
           storeType: 'chroma',
           collectionName: this.chromaCollectionName,
