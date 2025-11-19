@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { TRPCProvider } from '../lib/trpc-provider';
 import { ThemeProvider } from '../components/theme-provider';
 import { Header } from '../components/layout/header';
 
@@ -30,10 +31,12 @@ export default function RootLayout({
   return (
     <html lang="ko" suppressHydrationWarning>
       <body>
-        <ThemeProvider>
-          <Header />
-          <main>{children}</main>
-        </ThemeProvider>
+        <TRPCProvider>
+          <ThemeProvider>
+            <Header />
+            <main>{children}</main>
+          </ThemeProvider>
+        </TRPCProvider>
       </body>
     </html>
   );
