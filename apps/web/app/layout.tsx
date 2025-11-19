@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 
-import { TRPCProvider } from '../lib/trpc-provider';
 import { ThemeProvider } from '../components/theme-provider';
 import { Header } from '../components/layout/header';
 
