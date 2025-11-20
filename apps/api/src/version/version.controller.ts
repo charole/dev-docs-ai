@@ -7,6 +7,23 @@ export class VersionController {
   constructor(private readonly versionService: VersionService) {}
 
   /**
+   * 버전 변경사항 시드 데이터 저장
+   */
+  @Post('seed')
+  async seedVersionChanges() {
+    const count = await this.versionService.seedVersionChanges();
+    return { seeded: count };
+  }
+
+  /**
+   * 모든 라이브러리의 버전 변경사항 요약
+   */
+  @Get('summary')
+  async getAllVersionsSummary() {
+    return this.versionService.getAllVersionsSummary();
+  }
+
+  /**
    * Changelog 문서에서 버전 변경사항 파싱
    */
   @Post('parse/:libraryIdOrName')

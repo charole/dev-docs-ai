@@ -493,6 +493,266 @@ export class VersionService {
   }
 
   /**
+   * 시드 데이터: 미리 정의된 버전 변경사항 저장
+   */
+  async seedVersionChanges(): Promise<number> {
+    const seedData = this.getVersionSeedData();
+    let count = 0;
+
+    for (const item of seedData) {
+      const library = await this.libraryRepository.findOne({
+        where: { name: item.libraryName },
+      });
+
+      if (!library) {
+        this.logger.warn(`Library not found: ${item.libraryName}`);
+        continue;
+      }
+
+      for (const change of item.changes) {
+        // 중복 체크
+        const existing = await this.versionChangeRepository.findOne({
+          where: {
+            libraryId: library.id,
+            version: change.version,
+            title: change.title,
+          },
+        });
+
+        if (!existing) {
+          await this.versionChangeRepository.save({
+            libraryId: library.id,
+            version: change.version,
+            changeType: change.changeType,
+            category: change.category || 'other',
+            title: change.title,
+            description: change.description || change.title,
+          });
+          count++;
+        }
+      }
+    }
+
+    this.logger.log(`Seeded ${count} version changes`);
+    return count;
+  }
+
+  /**
+   * 시드 데이터 정의
+   */
+  private getVersionSeedData() {
+    return [
+      {
+        libraryName: 'ag-grid',
+        changes: [
+          {
+            version: '34.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'dependency' as ChangeCategory,
+            title: 'React 18+ 필수',
+            description: 'React 17 이하 버전 지원 중단',
+          },
+          {
+            version: '34.0.0',
+            changeType: 'added' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'Integrated Charts 개선',
+            description: '차트 통합 기능 대폭 개선',
+          },
+          {
+            version: '33.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'gridOptions 일부 속성 제거',
+            description: 'suppressRowTransform 등 deprecated 속성 제거',
+          },
+          {
+            version: '32.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'Column API 변경',
+            description: 'columnApi가 gridApi로 통합됨',
+          },
+          {
+            version: '31.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'configuration' as ChangeCategory,
+            title: 'License Key 형식 변경',
+            description: '새로운 라이센스 키 형식 적용 필요',
+          },
+          {
+            version: '30.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'dependency' as ChangeCategory,
+            title: 'ESM Only',
+            description: 'CommonJS 빌드 제거, ESM만 지원',
+          },
+          {
+            version: '30.0.0',
+            changeType: 'added' as ChangeType,
+            category: 'styling' as ChangeCategory,
+            title: 'Theming System 개편',
+            description: 'CSS Variables 기반 테마 시스템',
+          },
+        ],
+      },
+      {
+        libraryName: 'highcharts',
+        changes: [
+          {
+            version: '11.4.0',
+            changeType: 'added' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'Treegraph 시리즈 추가',
+            description: '새로운 트리 구조 시각화',
+          },
+          {
+            version: '11.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'dependency' as ChangeCategory,
+            title: 'IE11 지원 중단',
+            description: 'Internet Explorer 완전 지원 중단',
+          },
+          {
+            version: '11.0.0',
+            changeType: 'added' as ChangeType,
+            category: 'dependency' as ChangeCategory,
+            title: 'ES Modules 지원',
+            description: '모던 번들러와의 호환성 개선',
+          },
+          {
+            version: '10.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'TypeScript 타입 정의 변경',
+            description: '일부 인터페이스 구조 변경',
+          },
+        ],
+      },
+      {
+        libraryName: 'tanstack-query',
+        changes: [
+          {
+            version: '5.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'cacheTime → gcTime 변경',
+            description: '캐시 관련 옵션명 변경',
+          },
+          {
+            version: '5.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'useQuery 반환값 변경',
+            description: 'isLoading 대신 isPending 사용',
+          },
+          {
+            version: '5.0.0',
+            changeType: 'added' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'Suspense 기본 지원',
+            description: 'useSuspenseQuery 추가',
+          },
+          {
+            version: '4.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'dependency' as ChangeCategory,
+            title: 'react-query → @tanstack/react-query',
+            description: '패키지명 변경',
+          },
+        ],
+      },
+      {
+        libraryName: 'trpc',
+        changes: [
+          {
+            version: '11.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'httpBatchLink 기본값 변경',
+            description: '배치 링크 동작 방식 변경',
+          },
+          {
+            version: '11.0.0',
+            changeType: 'added' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'Server Actions 지원',
+            description: 'Next.js Server Actions와 통합',
+          },
+          {
+            version: '10.0.0',
+            changeType: 'breaking' as ChangeType,
+            category: 'api' as ChangeCategory,
+            title: 'Procedure 문법 변경',
+            description: 'router 정의 방식 변경',
+          },
+        ],
+      },
+    ];
+  }
+
+  /**
+   * 모든 라이브러리의 버전 변경사항 요약
+   */
+  async getAllVersionsSummary(): Promise<
+    {
+      libraryName: string;
+      libraryDisplayName: string;
+      latestVersion: string;
+      totalChanges: number;
+      breakingChanges: number;
+      versions: { version: string; date: string; changeCount: number }[];
+    }[]
+  > {
+    const libraries = await this.libraryRepository.find({
+      where: { isActive: true },
+    });
+
+    const summaries = [];
+
+    for (const library of libraries) {
+      const changes = await this.versionChangeRepository.find({
+        where: { libraryId: library.id },
+      });
+
+      const versionMap = new Map<string, number>();
+      let breakingCount = 0;
+
+      for (const change of changes) {
+        versionMap.set(
+          change.version,
+          (versionMap.get(change.version) || 0) + 1,
+        );
+        if (
+          change.changeType === 'breaking' ||
+          change.changeType === 'removed'
+        ) {
+          breakingCount++;
+        }
+      }
+
+      const versions = Array.from(versionMap.entries())
+        .map(([version, count]) => ({
+          version,
+          date: '', // 추후 날짜 정보 추가 가능
+          changeCount: count,
+        }))
+        .sort((a, b) => this.compareVersionNumbers(b.version, a.version));
+
+      summaries.push({
+        libraryName: library.name,
+        libraryDisplayName: library.displayName,
+        latestVersion: library.latestVersion || '',
+        totalChanges: changes.length,
+        breakingChanges: breakingCount,
+        versions,
+      });
+    }
+
+    return summaries;
+  }
+
+  /**
    * Breaking Changes 요약
    */
   async getBreakingChangesSummary(
