@@ -83,7 +83,7 @@ export class VersionService {
 
     const releases = await this.githubService.fetchAndParseReleases(
       library.githubUrl,
-      { maxPages: options.maxPages || 5 },
+      { maxPages: options.maxPages }, // 기본값 0 = 무제한
     );
 
     let synced = 0;

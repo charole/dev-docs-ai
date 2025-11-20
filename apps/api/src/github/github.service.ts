@@ -76,15 +76,17 @@ export class GitHubService {
 
   /**
    * 모든 Releases 가져오기 (페이지네이션)
+   * @param maxPages 0이면 무제한 (모든 릴리스 가져오기)
    */
   async fetchAllReleases(
     owner: string,
     repo: string,
-    maxPages: number = 5,
+    maxPages: number = 0, // 기본값: 무제한
   ): Promise<GitHubRelease[]> {
     const allReleases: GitHubRelease[] = [];
+    let page = 1;
 
-    for (let page = 1; page <= maxPages; page++) {
+    while (maxPages === 0 || page <= maxPages) {
       const releases = await this.fetchReleases(owner, repo, {
         perPage: 100,
         page,
@@ -93,6 +95,7 @@ export class GitHubService {
       if (releases.length === 0) break;
 
       allReleases.push(...releases);
+      page++;
 
       // Rate limit 방지
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -221,12 +224,13 @@ export class GitHubService {
 
   /**
    * 모든 Releases 파싱
+   * @param options.maxPages 0이면 무제한 (기본값: 0)
    */
   async fetchAndParseReleases(
     githubUrl: string,
     options: { maxPages?: number; includePrerelease?: boolean } = {},
   ): Promise<ParsedRelease[]> {
-    const { maxPages = 5, includePrerelease = false } = options;
+    const { maxPages = 0, includePrerelease = false } = options;
 
     const parsed = this.parseGitHubUrl(githubUrl);
     if (!parsed) {
