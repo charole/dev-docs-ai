@@ -1,6 +1,15 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, AlertTriangle, Sparkles, Bug, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  AlertTriangle,
+  Sparkles,
+  Bug,
+  Trash2,
+  RefreshCw,
+  ExternalLink,
+  GitBranch,
+} from 'lucide-react';
 
 interface VersionChange {
   id: string;
@@ -11,16 +20,21 @@ interface VersionChange {
     | 'removed'
     | 'added'
     | 'changed'
-    | 'fixed';
+    | 'fixed'
+    | 'security';
   category: string;
   title: string;
   description: string;
+  sourceUrl?: string;
+  prUrl?: string;
 }
 
 interface LibraryInfo {
+  id: string;
   name: string;
   displayName: string;
   latestVersion: string;
+  githubUrl?: string;
 }
 
 async function getLibraryInfo(
@@ -60,51 +74,53 @@ function getCategoryIcon(changeType: VersionChange['changeType']) {
   switch (changeType) {
     case 'breaking':
     case 'removed':
-      return <AlertTriangle className="w-4 h-4 text-accent-red" />;
+      return <AlertTriangle className="w-4 h-4" />;
     case 'added':
-      return <Sparkles className="w-4 h-4 text-accent-green" />;
+      return <Sparkles className="w-4 h-4" />;
     case 'fixed':
-      return <Bug className="w-4 h-4 text-accent-yellow" />;
+      return <Bug className="w-4 h-4" />;
     case 'deprecated':
-      return <Trash2 className="w-4 h-4 text-accent-purple" />;
+      return <Trash2 className="w-4 h-4" />;
+    case 'security':
+      return <AlertTriangle className="w-4 h-4" />;
     default:
-      return <Sparkles className="w-4 h-4 text-secondary" />;
+      return <RefreshCw className="w-4 h-4" />;
   }
 }
 
 function getCategoryLabel(changeType: VersionChange['changeType']) {
-  switch (changeType) {
-    case 'breaking':
-      return 'Breaking Change';
-    case 'removed':
-      return '제거됨';
-    case 'added':
-      return '새 기능';
-    case 'fixed':
-      return '버그 수정';
-    case 'deprecated':
-      return 'Deprecated';
-    case 'changed':
-      return '변경됨';
-    default:
-      return changeType;
-  }
+  const labels: Record<VersionChange['changeType'], string> = {
+    breaking: 'Breaking',
+    removed: '제거됨',
+    added: '신규',
+    fixed: '수정',
+    deprecated: 'Deprecated',
+    changed: '변경',
+    security: '보안',
+  };
+  return labels[changeType] || changeType;
 }
 
 function getCategoryColor(changeType: VersionChange['changeType']) {
-  switch (changeType) {
-    case 'breaking':
-    case 'removed':
-      return 'bg-accent-red/10 text-accent-red border-accent-red/20';
-    case 'added':
-      return 'bg-accent-green/10 text-accent-green border-accent-green/20';
-    case 'fixed':
-      return 'bg-accent-yellow/10 text-accent-yellow border-accent-yellow/20';
-    case 'deprecated':
-      return 'bg-accent-purple/10 text-accent-purple border-accent-purple/20';
-    default:
-      return 'bg-secondary/10 text-secondary border-secondary/20';
-  }
+  const colors: Record<VersionChange['changeType'], string> = {
+    breaking: 'bg-red-500/10 text-red-500 border-red-500/20',
+    removed: 'bg-red-500/10 text-red-500 border-red-500/20',
+    added: 'bg-green-500/10 text-green-500 border-green-500/20',
+    fixed: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
+    deprecated: 'bg-purple-500/10 text-purple-500 border-purple-500/20',
+    changed: 'bg-blue-500/10 text-blue-500 border-blue-500/20',
+    security: 'bg-orange-500/10 text-orange-500 border-orange-500/20',
+  };
+  return (
+    colors[changeType] || 'bg-secondary/10 text-secondary border-secondary/20'
+  );
+}
+
+function getVersionType(version: string): 'major' | 'minor' | 'patch' {
+  const parts = version.split('.');
+  if (parts[1] === '0' && parts[2] === '0') return 'major';
+  if (parts[2] === '0') return 'minor';
+  return 'patch';
 }
 
 // 버전별로 그룹화
@@ -115,7 +131,6 @@ function groupByVersion(changes: VersionChange[]) {
     existing.push(change);
     grouped.set(change.version, existing);
   }
-  // 버전 내림차순 정렬
   return Array.from(grouped.entries()).sort((a, b) => {
     const partsA = a[0].split('.').map(Number);
     const partsB = b[0].split('.').map(Number);
@@ -143,108 +158,184 @@ export default async function LibraryVersionPage({
   }
 
   const groupedChanges = groupByVersion(changes);
+  const breakingCount = changes.filter(
+    (c) => c.changeType === 'breaking' || c.changeType === 'removed',
+  ).length;
 
   return (
     <div className="min-h-screen py-12 px-4">
       <div className="max-w-3xl mx-auto space-y-8">
         {/* Header */}
-        <header>
+        <header className="space-y-4">
           <Link
             href="/versions"
-            className="inline-flex items-center gap-1 text-sm text-secondary hover:text-foreground transition-colors mb-4"
+            className="inline-flex items-center gap-1 text-sm text-secondary hover:text-foreground transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             버전 히스토리
           </Link>
 
-          <h1 className="text-2xl font-bold">{libraryInfo.displayName}</h1>
-          <p className="text-secondary text-sm mt-1">
-            최신 버전: {libraryInfo.latestVersion} · {changes.length}개 변경사항
-          </p>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold">{libraryInfo.displayName}</h1>
+              <p className="text-secondary text-sm mt-1">
+                최신 v{libraryInfo.latestVersion} · {changes.length}개 변경사항
+                · {groupedChanges.length}개 버전
+              </p>
+            </div>
+
+            {libraryInfo.githubUrl && (
+              <a
+                href={`${libraryInfo.githubUrl}/releases`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 text-xs text-secondary hover:text-primary transition-colors"
+              >
+                <GitBranch className="w-4 h-4" />
+                GitHub Releases
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+
+          {/* Stats Bar */}
+          <div className="flex items-center gap-4 text-sm">
+            <span className="flex items-center gap-1.5 text-green-500">
+              <Sparkles className="w-4 h-4" />
+              {changes.filter((c) => c.changeType === 'added').length} 신규
+            </span>
+            <span className="flex items-center gap-1.5 text-yellow-500">
+              <Bug className="w-4 h-4" />
+              {changes.filter((c) => c.changeType === 'fixed').length} 수정
+            </span>
+            {breakingCount > 0 && (
+              <span className="flex items-center gap-1.5 text-red-500">
+                <AlertTriangle className="w-4 h-4" />
+                {breakingCount} Breaking
+              </span>
+            )}
+          </div>
         </header>
 
         {/* Version Timeline */}
         {groupedChanges.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-secondary mb-4">
-              등록된 버전 변경사항이 없습니다.
-            </p>
-            <code className="text-xs bg-card p-2 rounded">
-              POST /version/seed
+          <div className="text-center py-12 space-y-4">
+            <RefreshCw className="w-12 h-12 text-secondary mx-auto" />
+            <div>
+              <p className="text-secondary mb-2">
+                등록된 버전 변경사항이 없습니다.
+              </p>
+              <p className="text-xs text-secondary">
+                GitHub Releases 동기화가 필요합니다.
+              </p>
+            </div>
+            <code className="text-xs bg-card border border-border p-2 rounded inline-block">
+              POST /version/sync/{library}
             </code>
           </div>
         ) : (
           <div className="space-y-6">
-            {groupedChanges.map(([version, versionChanges], idx) => (
-              <article
-                key={version}
-                className="relative pl-6 border-l-2 border-border"
-              >
-                {/* Timeline dot */}
-                <div
-                  className={`absolute -left-2 top-0 w-4 h-4 rounded-full border-2 border-border ${
-                    version.endsWith('.0.0')
-                      ? 'bg-primary'
-                      : version.endsWith('.0')
-                        ? 'bg-accent-green'
-                        : 'bg-secondary'
-                  }`}
-                />
+            {groupedChanges.map(([version, versionChanges], idx) => {
+              const versionType = getVersionType(version);
+              const hasBreaking = versionChanges.some(
+                (c) =>
+                  c.changeType === 'breaking' || c.changeType === 'removed',
+              );
 
-                {/* Version header */}
-                <div className="flex items-center gap-3 mb-3">
-                  <h2 className="text-lg font-semibold font-mono">
-                    v{version}
-                  </h2>
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded uppercase ${
-                      version.endsWith('.0.0')
-                        ? 'bg-primary/10 text-primary'
-                        : version.endsWith('.0')
-                          ? 'bg-accent-green/10 text-accent-green'
-                          : 'bg-secondary/10 text-secondary'
+              return (
+                <article
+                  key={version}
+                  className="relative pl-6 border-l-2 border-border"
+                >
+                  {/* Timeline dot */}
+                  <div
+                    className={`absolute -left-2 top-0 w-4 h-4 rounded-full border-2 ${
+                      hasBreaking
+                        ? 'bg-red-500 border-red-500'
+                        : versionType === 'major'
+                          ? 'bg-primary border-primary'
+                          : versionType === 'minor'
+                            ? 'bg-green-500 border-green-500'
+                            : 'bg-secondary border-border'
                     }`}
-                  >
-                    {version.endsWith('.0.0')
-                      ? 'major'
-                      : version.endsWith('.0')
-                        ? 'minor'
-                        : 'patch'}
-                  </span>
-                </div>
+                  />
 
-                {/* Changes */}
-                <div className="space-y-2">
-                  {versionChanges.map((change) => (
-                    <div
-                      key={change.id}
-                      className={`p-3 rounded-lg border ${getCategoryColor(change.changeType)}`}
+                  {/* Version header */}
+                  <div className="flex items-center gap-2 mb-3 flex-wrap">
+                    <h2 className="text-lg font-semibold font-mono">
+                      v{version}
+                    </h2>
+                    <span
+                      className={`text-xs px-2 py-0.5 rounded uppercase font-medium ${
+                        versionType === 'major'
+                          ? 'bg-primary/10 text-primary'
+                          : versionType === 'minor'
+                            ? 'bg-green-500/10 text-green-500'
+                            : 'bg-secondary/10 text-secondary'
+                      }`}
                     >
-                      <div className="flex items-start gap-2">
-                        {getCategoryIcon(change.changeType)}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-medium opacity-70">
-                              {getCategoryLabel(change.changeType)}
-                            </span>
+                      {versionType}
+                    </span>
+                    {hasBreaking && (
+                      <span className="text-xs px-2 py-0.5 rounded bg-red-500/10 text-red-500 uppercase font-medium">
+                        Breaking
+                      </span>
+                    )}
+                    <span className="text-xs text-secondary">
+                      {versionChanges.length}개 변경
+                    </span>
+                  </div>
+
+                  {/* Changes */}
+                  <div className="space-y-2">
+                    {versionChanges.map((change) => (
+                      <div
+                        key={change.id}
+                        className={`p-3 rounded-lg border ${getCategoryColor(change.changeType)}`}
+                      >
+                        <div className="flex items-start gap-2">
+                          <div className="shrink-0 mt-0.5">
+                            {getCategoryIcon(change.changeType)}
                           </div>
-                          <p className="font-medium mt-0.5">{change.title}</p>
-                          {change.description &&
-                            change.description !== change.title && (
-                              <p className="text-sm opacity-70 mt-1">
-                                {change.description}
-                              </p>
-                            )}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap mb-1">
+                              <span className="text-xs font-medium opacity-80">
+                                {getCategoryLabel(change.changeType)}
+                              </span>
+                              {change.prUrl && (
+                                <a
+                                  href={change.prUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-xs opacity-60 hover:opacity-100 transition-opacity"
+                                >
+                                  #{change.prUrl.split('/').pop()}
+                                </a>
+                              )}
+                            </div>
+                            <p className="text-sm font-medium">
+                              {change.title}
+                            </p>
+                          </div>
+                          {change.sourceUrl && (
+                            <a
+                              href={change.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="shrink-0 opacity-50 hover:opacity-100 transition-opacity"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
 
-                {/* Spacer for timeline */}
-                {idx < groupedChanges.length - 1 && <div className="h-6" />}
-              </article>
-            ))}
+                  {idx < groupedChanges.length - 1 && <div className="h-4" />}
+                </article>
+              );
+            })}
           </div>
         )}
 
@@ -255,8 +346,9 @@ export default async function LibraryVersionPage({
           </p>
           <Link
             href={`/chat?message=${encodeURIComponent(`${libraryInfo.displayName} 최신 버전 마이그레이션 가이드`)}`}
-            className="btn btn-primary text-sm"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 transition-opacity"
           >
+            <Sparkles className="w-4 h-4" />
             AI에게 질문하기
           </Link>
         </div>
@@ -265,7 +357,6 @@ export default async function LibraryVersionPage({
   );
 }
 
-// 메타데이터 생성
 export async function generateMetadata({
   params,
 }: {
@@ -284,4 +375,4 @@ export async function generateMetadata({
   };
 }
 
-export const revalidate = 300; // 5분
+export const revalidate = 300;
