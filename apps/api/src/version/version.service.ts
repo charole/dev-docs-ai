@@ -8,7 +8,7 @@ import {
 } from '../database/entities/version-change.entity';
 import { Library } from '../database/entities/library.entity';
 import { Document } from '../database/entities/document.entity';
-import { GitHubService, ParsedRelease } from '../github/github.service';
+import { GitHubService } from '../github/github.service';
 
 export interface ParsedChange {
   version: string;
@@ -65,11 +65,17 @@ export class VersionService {
 
   /**
    * GitHub Releases에서 버전 변경사항 동기화
+   * @param options.force true면 기존 데이터 삭제 후 다시 저장
    */
   async syncFromGitHub(
     libraryIdOrName: string,
-    options: { maxPages?: number } = {},
-  ): Promise<{ synced: number; skipped: number; errors: string[] }> {
+    options: { maxPages?: number; force?: boolean } = {},
+  ): Promise<{
+    synced: number;
+    skipped: number;
+    updated: number;
+    errors: string[];
+  }> {
     const library = await this.findLibrary(libraryIdOrName);
     if (!library) {
       throw new Error(`Library not found: ${libraryIdOrName}`);
@@ -79,7 +85,10 @@ export class VersionService {
       throw new Error(`No GitHub URL configured for ${library.name}`);
     }
 
-    this.logger.log(`Syncing releases from GitHub for ${library.name}`);
+    const { force = false } = options;
+    this.logger.log(
+      `Syncing releases from GitHub for ${library.name}${force ? ' (force update)' : ''}`,
+    );
 
     const releases = await this.githubService.fetchAndParseReleases(
       library.githubUrl,
@@ -88,6 +97,7 @@ export class VersionService {
 
     let synced = 0;
     let skipped = 0;
+    let updated = 0;
     const errors: string[] = [];
 
     for (const release of releases) {
@@ -98,8 +108,17 @@ export class VersionService {
         });
 
         if (existingChanges.length > 0) {
-          skipped++;
-          continue;
+          if (force) {
+            // force 옵션: 기존 데이터 삭제 후 다시 저장
+            await this.versionChangeRepository.delete({
+              libraryId: library.id,
+              version: release.version,
+            });
+            updated++;
+          } else {
+            skipped++;
+            continue;
+          }
         }
 
         // 변경사항 저장
@@ -149,10 +168,10 @@ export class VersionService {
     }
 
     this.logger.log(
-      `GitHub sync for ${library.name}: synced=${synced}, skipped=${skipped}, errors=${errors.length}`,
+      `GitHub sync for ${library.name}: synced=${synced}, updated=${updated}, skipped=${skipped}, errors=${errors.length}`,
     );
 
-    return { synced, skipped, errors };
+    return { synced, skipped, updated, errors };
   }
 
   /**

@@ -2,6 +2,22 @@ import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
 import { VersionService } from './version.service';
 import { ChangeType } from '../database/entities';
 
+const VALID_CHANGE_TYPES: ChangeType[] = [
+  'breaking',
+  'deprecated',
+  'removed',
+  'added',
+  'changed',
+  'fixed',
+  'security',
+];
+
+function isValidChangeType(value: string | undefined): value is ChangeType {
+  return (
+    value !== undefined && VALID_CHANGE_TYPES.includes(value as ChangeType)
+  );
+}
+
 @Controller('version')
 export class VersionController {
   constructor(private readonly versionService: VersionService) {}
@@ -17,14 +33,17 @@ export class VersionController {
 
   /**
    * GitHub Releases에서 특정 라이브러리 버전 동기화
+   * @query force=true: 기존 데이터 삭제 후 다시 저장
    */
   @Post('sync/:libraryIdOrName')
   async syncFromGitHub(
     @Param('libraryIdOrName') libraryIdOrName: string,
     @Query('maxPages') maxPages?: string,
+    @Query('force') force?: string,
   ) {
     const result = await this.versionService.syncFromGitHub(libraryIdOrName, {
       maxPages: maxPages ? parseInt(maxPages, 10) : undefined,
+      force: force === 'true',
     });
     return result;
   }
@@ -70,12 +89,12 @@ export class VersionController {
   async getChanges(
     @Param('libraryIdOrName') libraryIdOrName: string,
     @Query('version') version?: string,
-    @Query('type') changeType?: ChangeType,
+    @Query('type') changeType?: string,
   ) {
     return this.versionService.getVersionChanges(
       libraryIdOrName,
       version,
-      changeType,
+      isValidChangeType(changeType) ? changeType : undefined,
     );
   }
 
