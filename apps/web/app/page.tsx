@@ -150,10 +150,9 @@ export default function HomePage() {
           ) : (
             <div className="space-y-2">
               {libraries.map((lib) => (
-                <Link
+                <div
                   key={lib.id}
-                  href={`/libraries/${lib.name}`}
-                  className="flex items-center justify-between p-3 rounded-lg border border-border bg-card hover:border-primary/50 transition-colors"
+                  className="flex items-center justify-between p-3 rounded-lg border border-border bg-card"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-8 h-8 rounded bg-primary/10 flex items-center justify-center text-xs font-bold text-primary">
@@ -170,7 +169,7 @@ export default function HomePage() {
                     <CheckCircle2 className="w-4 h-4 text-accent-green" />
                     <span className="text-xs text-accent-green">활성</span>
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           )}

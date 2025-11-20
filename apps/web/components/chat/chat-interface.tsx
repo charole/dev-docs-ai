@@ -49,12 +49,11 @@ export function ChatInterface({
   const [selectedLibrary, setSelectedLibrary] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
-  const [currentSources, setCurrentSources] = useState<StreamEvent['sources']>(
-    [],
-  );
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -64,35 +63,55 @@ export function ChatInterface({
     scrollToBottom();
   }, [messages, scrollToBottom]);
 
+  // 컴포넌트 언마운트 시 정리
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, []);
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!input.trim() || isLoading) return;
+
+    // 중복 제출 방지
+    if (!input.trim() || isLoading || isSubmittingRef.current) return;
+
+    isSubmittingRef.current = true;
+    const messageContent = input.trim();
 
     const userMessage: Message = {
-      id: Date.now().toString(),
+      id: `user-${Date.now()}`,
       role: 'user',
-      content: input.trim(),
+      content: messageContent,
       createdAt: new Date().toISOString(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
-    setInput('');
-    setIsLoading(true);
-    setCurrentSources([]);
-
+    const assistantMessageId = `assistant-${Date.now()}`;
     const assistantMessage: Message = {
-      id: (Date.now() + 1).toString(),
+      id: assistantMessageId,
       role: 'assistant',
       content: '',
       isStreaming: true,
       createdAt: new Date().toISOString(),
+      sources: [],
     };
-    setMessages((prev) => [...prev, assistantMessage]);
+
+    setMessages((prev) => [...prev, userMessage, assistantMessage]);
+    setInput('');
+    setIsLoading(true);
+
+    // 이전 요청 취소
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    abortControllerRef.current = new AbortController();
 
     try {
       const response = await chat({
         sessionId,
-        message: userMessage.content,
+        message: messageContent,
         context: {
           framework: selectedFramework,
         },
@@ -107,67 +126,100 @@ export function ChatInterface({
       if (!reader) throw new Error('No reader available');
 
       let buffer = '';
+      let currentSources: StreamEvent['sources'] = [];
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
 
-        for (const line of lines) {
-          const event = parseStreamEvent(line);
-          if (!event) continue;
+        // SSE 메시지는 \n\n으로 구분됨
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
 
-          switch (event.type) {
-            case 'session':
-              if (event.sessionId) setSessionId(event.sessionId);
-              break;
-            case 'sources':
-              setCurrentSources(event.sources || []);
-              break;
-            case 'content':
-              setMessages((prev) => {
-                const newMessages = [...prev];
-                const lastMessage = newMessages[newMessages.length - 1];
-                if (lastMessage && lastMessage.role === 'assistant') {
-                  lastMessage.content += event.content || '';
+        for (const eventStr of events) {
+          const lines = eventStr.split('\n');
+          for (const line of lines) {
+            const event = parseStreamEvent(line);
+            if (!event) continue;
+
+            switch (event.type) {
+              case 'session':
+                if (event.sessionId) setSessionId(event.sessionId);
+                break;
+              case 'sources':
+                currentSources = event.sources || [];
+                break;
+              case 'content':
+                if (event.content) {
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    const lastMessage = newMessages[newMessages.length - 1];
+                    if (
+                      lastMessage &&
+                      lastMessage.id === assistantMessageId &&
+                      lastMessage.role === 'assistant'
+                    ) {
+                      newMessages[newMessages.length - 1] = {
+                        ...lastMessage,
+                        content: lastMessage.content + event.content,
+                      };
+                    }
+                    return newMessages;
+                  });
                 }
-                return newMessages;
-              });
-              break;
-            case 'done':
-              setMessages((prev) => {
-                const newMessages = [...prev];
-                const lastMessage = newMessages[newMessages.length - 1];
-                if (lastMessage && lastMessage.role === 'assistant') {
-                  lastMessage.isStreaming = false;
-                  lastMessage.id = event.messageId || lastMessage.id;
-                  lastMessage.sources = currentSources;
-                }
-                return newMessages;
-              });
-              break;
-            case 'error':
-              throw new Error(event.error);
+                break;
+              case 'done':
+                setMessages((prev) => {
+                  const newMessages = [...prev];
+                  const lastMessage = newMessages[newMessages.length - 1];
+                  if (
+                    lastMessage &&
+                    lastMessage.id === assistantMessageId &&
+                    lastMessage.role === 'assistant'
+                  ) {
+                    newMessages[newMessages.length - 1] = {
+                      ...lastMessage,
+                      isStreaming: false,
+                      id: event.messageId || lastMessage.id,
+                      sources: currentSources,
+                    };
+                  }
+                  return newMessages;
+                });
+                break;
+              case 'error':
+                throw new Error(event.error);
+            }
           }
         }
       }
     } catch (error) {
+      if ((error as Error).name === 'AbortError') {
+        console.log('Request aborted');
+        return;
+      }
       console.error('Chat error:', error);
       setMessages((prev) => {
         const newMessages = [...prev];
         const lastMessage = newMessages[newMessages.length - 1];
-        if (lastMessage && lastMessage.role === 'assistant') {
-          lastMessage.content =
-            '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.';
-          lastMessage.isStreaming = false;
+        if (
+          lastMessage &&
+          lastMessage.id === assistantMessageId &&
+          lastMessage.role === 'assistant'
+        ) {
+          newMessages[newMessages.length - 1] = {
+            ...lastMessage,
+            content: '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.',
+            isStreaming: false,
+          };
         }
         return newMessages;
       });
     } finally {
       setIsLoading(false);
+      isSubmittingRef.current = false;
     }
   };
 
@@ -181,7 +233,6 @@ export function ChatInterface({
   const startNewChat = () => {
     setMessages([]);
     setSessionId(undefined);
-    setCurrentSources([]);
     setShowSidebar(false);
   };
 
@@ -224,7 +275,7 @@ export function ChatInterface({
         <div className="p-3 border-b border-border">
           <button
             onClick={startNewChat}
-            className="w-full btn btn-secondary flex items-center justify-center gap-2 text-sm"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-border hover:bg-card transition-colors"
           >
             <Plus size={16} />새 대화
           </button>
@@ -245,7 +296,7 @@ export function ChatInterface({
               setShowSettings(true);
               setShowSidebar(false);
             }}
-            className="w-full btn btn-ghost flex items-center justify-start gap-2 text-sm"
+            className="w-full flex items-center justify-start gap-2 px-3 py-2 text-sm rounded-lg hover:bg-card transition-colors"
           >
             <Settings size={16} />
             설정
@@ -256,9 +307,8 @@ export function ChatInterface({
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <header className="h-12 border-b border-border flex items-center justify-between px-3 gap-2">
+        <header className="h-12 border-b border-border flex items-center justify-between px-3 gap-2 shrink-0">
           <div className="flex items-center gap-2">
-            {/* Mobile menu button */}
             <button
               onClick={() => setShowSidebar(true)}
               className="lg:hidden p-1.5 rounded-md hover:bg-card"
@@ -269,12 +319,11 @@ export function ChatInterface({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Framework Selector */}
             <div className="relative">
               <select
                 value={selectedFramework}
                 onChange={(e) => setSelectedFramework(e.target.value)}
-                className="appearance-none bg-card border border-border rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-primary/50 transition-colors"
+                className="appearance-none bg-card border border-border rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
                 <option value="react">React</option>
                 <option value="vue">Vue</option>
@@ -284,14 +333,13 @@ export function ChatInterface({
               <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none text-secondary" />
             </div>
 
-            {/* Library Filter */}
             <div className="relative hidden sm:block">
               <select
                 value={selectedLibrary || ''}
                 onChange={(e) =>
                   setSelectedLibrary(e.target.value || undefined)
                 }
-                className="appearance-none bg-card border border-border rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-primary/50 transition-colors"
+                className="appearance-none bg-card border border-border rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
                 <option value="">모든 라이브러리</option>
                 {libraries.map((lib) => (
@@ -327,7 +375,7 @@ export function ChatInterface({
                   <QuickAction
                     icon={Code2}
                     label="코드 리뷰"
-                    prompt="다음 코드를 리뷰해주세요:\n\n```typescript\n// 코드를 여기에\n```"
+                    prompt="다음 코드를 리뷰해주세요:"
                   />
                   <QuickAction
                     icon={GitCompare}
@@ -342,7 +390,7 @@ export function ChatInterface({
                   <QuickAction
                     icon={Sparkles}
                     label="트러블슈팅"
-                    prompt="다음 에러 해결 방법:\n\n[에러 메시지]"
+                    prompt="다음 에러 해결 방법:"
                   />
                 </div>
               </div>
@@ -359,19 +407,19 @@ export function ChatInterface({
                   <div
                     className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
                       message.role === 'user'
-                        ? 'bg-primary'
-                        : 'bg-accent-purple'
+                        ? 'bg-primary text-white'
+                        : 'bg-accent-purple text-white'
                     }`}
                   >
                     {message.role === 'user' ? (
-                      <span className="text-xs font-medium text-white">U</span>
+                      <span className="text-xs font-medium">U</span>
                     ) : (
-                      <Sparkles className="w-3.5 h-3.5 text-white" />
+                      <Sparkles className="w-3.5 h-3.5" />
                     )}
                   </div>
 
                   <div
-                    className={`flex-1 space-y-2 min-w-0 ${
+                    className={`flex-1 min-w-0 ${
                       message.role === 'user' ? 'text-right' : ''
                     }`}
                   >
@@ -387,10 +435,32 @@ export function ChatInterface({
                           {message.content}
                         </p>
                       ) : (
-                        <div className="markdown-content text-sm">
+                        <div className="prose prose-sm dark:prose-invert max-w-none">
                           <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             rehypePlugins={[rehypeHighlight]}
+                            components={{
+                              pre: ({ children }) => (
+                                <pre className="bg-card border border-border rounded-lg p-3 overflow-x-auto">
+                                  {children}
+                                </pre>
+                              ),
+                              code: ({ className, children, ...props }) => {
+                                const isInline = !className;
+                                return isInline ? (
+                                  <code
+                                    className="bg-card px-1 py-0.5 rounded text-sm"
+                                    {...props}
+                                  >
+                                    {children}
+                                  </code>
+                                ) : (
+                                  <code className={className} {...props}>
+                                    {children}
+                                  </code>
+                                );
+                              },
+                            }}
                           >
                             {message.content}
                           </ReactMarkdown>
@@ -416,8 +486,9 @@ export function ChatInterface({
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-1 text-xs bg-card border border-border rounded-full px-2 py-0.5 hover:border-primary/50 transition-colors"
                             >
-                              {source.title.substring(0, 20)}
-                              {source.title.length > 20 && '...'}
+                              {source.title.length > 20
+                                ? `${source.title.substring(0, 20)}...`
+                                : source.title}
                               <ExternalLink className="w-2.5 h-2.5" />
                             </a>
                           ))}
@@ -432,7 +503,7 @@ export function ChatInterface({
         </div>
 
         {/* Input Area */}
-        <div className="border-t border-border p-3">
+        <div className="border-t border-border p-3 shrink-0">
           <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
             <div className="relative">
               <textarea
@@ -442,7 +513,7 @@ export function ChatInterface({
                 onKeyDown={handleKeyDown}
                 placeholder="질문을 입력하세요..."
                 rows={1}
-                className="w-full resize-none bg-card border border-border rounded-lg px-3 py-2.5 pr-10 text-sm focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all"
+                className="w-full resize-none bg-card border border-border rounded-lg px-3 py-2.5 pr-10 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all"
                 style={{ minHeight: '44px', maxHeight: '120px' }}
               />
               <button
@@ -486,7 +557,7 @@ export function ChatInterface({
                 <select
                   value={selectedFramework}
                   onChange={(e) => setSelectedFramework(e.target.value)}
-                  className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+                  className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
                   <option value="react">React</option>
                   <option value="vue">Vue</option>
@@ -504,7 +575,7 @@ export function ChatInterface({
                   onChange={(e) =>
                     setSelectedLibrary(e.target.value || undefined)
                   }
-                  className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm"
+                  className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
                   <option value="">모든 라이브러리</option>
                   {libraries.map((lib) => (
@@ -519,7 +590,7 @@ export function ChatInterface({
             <div className="mt-5 flex justify-end">
               <button
                 onClick={() => setShowSettings(false)}
-                className="btn btn-primary text-sm"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 transition-opacity"
               >
                 저장
               </button>
