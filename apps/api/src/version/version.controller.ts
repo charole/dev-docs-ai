@@ -16,6 +16,28 @@ export class VersionController {
   }
 
   /**
+   * GitHub Releases에서 특정 라이브러리 버전 동기화
+   */
+  @Post('sync/:libraryIdOrName')
+  async syncFromGitHub(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Query('maxPages') maxPages?: string,
+  ) {
+    const result = await this.versionService.syncFromGitHub(libraryIdOrName, {
+      maxPages: maxPages ? parseInt(maxPages, 10) : undefined,
+    });
+    return result;
+  }
+
+  /**
+   * GitHub Releases에서 모든 라이브러리 버전 동기화
+   */
+  @Post('sync-all')
+  async syncAllFromGitHub() {
+    return this.versionService.syncAllFromGitHub();
+  }
+
+  /**
    * 모든 라이브러리의 버전 변경사항 요약
    */
   @Get('summary')

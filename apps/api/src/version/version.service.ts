@@ -8,6 +8,7 @@ import {
 } from '../database/entities/version-change.entity';
 import { Library } from '../database/entities/library.entity';
 import { Document } from '../database/entities/document.entity';
+import { GitHubService, ParsedRelease } from '../github/github.service';
 
 export interface ParsedChange {
   version: string;
@@ -59,7 +60,170 @@ export class VersionService {
     private libraryRepository: Repository<Library>,
     @InjectRepository(Document)
     private documentRepository: Repository<Document>,
+    private githubService: GitHubService,
   ) {}
+
+  /**
+   * GitHub Releases에서 버전 변경사항 동기화
+   */
+  async syncFromGitHub(
+    libraryIdOrName: string,
+    options: { maxPages?: number } = {},
+  ): Promise<{ synced: number; skipped: number; errors: string[] }> {
+    const library = await this.findLibrary(libraryIdOrName);
+    if (!library) {
+      throw new Error(`Library not found: ${libraryIdOrName}`);
+    }
+
+    if (!library.githubUrl) {
+      throw new Error(`No GitHub URL configured for ${library.name}`);
+    }
+
+    this.logger.log(`Syncing releases from GitHub for ${library.name}`);
+
+    const releases = await this.githubService.fetchAndParseReleases(
+      library.githubUrl,
+      { maxPages: options.maxPages || 5 },
+    );
+
+    let synced = 0;
+    let skipped = 0;
+    const errors: string[] = [];
+
+    for (const release of releases) {
+      try {
+        // 버전 존재 여부 확인
+        const existingChanges = await this.versionChangeRepository.find({
+          where: { libraryId: library.id, version: release.version },
+        });
+
+        if (existingChanges.length > 0) {
+          skipped++;
+          continue;
+        }
+
+        // 변경사항 저장
+        for (const change of release.changes) {
+          const changeType = this.mapChangeType(change.type);
+          const category = this.detectCategory(change.title);
+
+          await this.versionChangeRepository.save({
+            libraryId: library.id,
+            version: release.version,
+            changeType,
+            category,
+            title: change.title,
+            description: change.description,
+            sourceUrl: release.url,
+            prUrl: change.prNumber
+              ? `${library.githubUrl}/pull/${change.prNumber}`
+              : undefined,
+          });
+        }
+
+        // 변경사항이 없는 릴리스도 기록 (최소 1개)
+        if (release.changes.length === 0) {
+          await this.versionChangeRepository.save({
+            libraryId: library.id,
+            version: release.version,
+            changeType: 'changed',
+            category: 'other',
+            title: release.name || `Release ${release.version}`,
+            description: `Released on ${release.publishedAt.toISOString().split('T')[0]}`,
+            sourceUrl: release.url,
+          });
+        }
+
+        synced++;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Unknown error';
+        errors.push(`${release.version}: ${message}`);
+      }
+    }
+
+    // 최신 버전 업데이트
+    if (releases.length > 0) {
+      const latestVersion = releases[0].version;
+      await this.libraryRepository.update(library.id, { latestVersion });
+    }
+
+    this.logger.log(
+      `GitHub sync for ${library.name}: synced=${synced}, skipped=${skipped}, errors=${errors.length}`,
+    );
+
+    return { synced, skipped, errors };
+  }
+
+  /**
+   * 모든 라이브러리의 GitHub Releases 동기화
+   */
+  async syncAllFromGitHub(): Promise<{
+    results: {
+      library: string;
+      synced: number;
+      skipped: number;
+      error?: string;
+    }[];
+  }> {
+    const libraries = await this.libraryRepository.find({
+      where: { isActive: true },
+    });
+
+    const results = [];
+
+    for (const library of libraries) {
+      if (!library.githubUrl) {
+        results.push({
+          library: library.name,
+          synced: 0,
+          skipped: 0,
+          error: 'No GitHub URL',
+        });
+        continue;
+      }
+
+      try {
+        const result = await this.syncFromGitHub(library.name);
+        results.push({
+          library: library.name,
+          synced: result.synced,
+          skipped: result.skipped,
+          error:
+            result.errors.length > 0 ? result.errors.join(', ') : undefined,
+        });
+      } catch (error) {
+        results.push({
+          library: library.name,
+          synced: 0,
+          skipped: 0,
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+
+      // Rate limit 방지
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+
+    return { results };
+  }
+
+  /**
+   * GitHub change type을 ChangeType으로 매핑
+   */
+  private mapChangeType(
+    type: 'breaking' | 'added' | 'fixed' | 'changed' | 'deprecated' | 'removed',
+  ): ChangeType {
+    const mapping: Record<string, ChangeType> = {
+      breaking: 'breaking',
+      added: 'added',
+      fixed: 'fixed',
+      changed: 'changed',
+      deprecated: 'deprecated',
+      removed: 'removed',
+    };
+    return mapping[type] || 'changed';
+  }
 
   /**
    * Changelog 문서에서 버전 변경사항 파싱
