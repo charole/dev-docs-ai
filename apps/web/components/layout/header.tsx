@@ -2,124 +2,62 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
 import { useTheme } from 'next-themes';
-import {
-  Code2,
-  MessageSquare,
-  BookOpen,
-  Zap,
-  Menu,
-  X,
-  Sun,
-  Moon,
-} from 'lucide-react';
+import { Sun, Moon, MessageSquare, BookOpen, GitCompare } from 'lucide-react';
 
 const navItems = [
-  { href: '/chat', label: 'AI 채팅', icon: MessageSquare },
+  { href: '/chat', label: '채팅', icon: MessageSquare },
   { href: '/libraries', label: '라이브러리', icon: BookOpen },
-  { href: '/tools', label: '도구', icon: Code2 },
+  { href: '/versions', label: '버전', icon: GitCompare },
 ];
 
 export function Header() {
   const pathname = usePathname();
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { theme, setTheme } = useTheme();
 
-  const toggleTheme = () => {
-    setTheme(theme === 'dark' ? 'light' : 'dark');
-  };
+  // 채팅 페이지에서는 헤더 숨김
+  if (pathname === '/chat') {
+    return null;
+  }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-sm">
-      <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-linear-to-br from-primary to-accent-purple flex items-center justify-center">
-            <Zap className="w-4 h-4 text-white" />
-          </div>
-          <span className="text-lg font-semibold">DevDocs AI</span>
+    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
+      <div className="max-w-3xl mx-auto px-4 h-12 flex items-center justify-between">
+        <Link href="/" className="font-semibold">
+          DevDocs AI
         </Link>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-1">
+        <div className="flex items-center gap-1">
           {navItems.map((item) => {
-            const isActive =
-              pathname === item.href ||
-              (item.href !== '/' && pathname.startsWith(item.href));
+            const isActive = pathname.startsWith(item.href);
             const Icon = item.icon;
 
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm transition-colors ${
                   isActive
                     ? 'bg-primary/10 text-primary'
                     : 'text-secondary hover:text-foreground hover:bg-card'
                 }`}
               >
                 <Icon className="w-4 h-4" />
-                {item.label}
+                <span className="hidden sm:inline">{item.label}</span>
               </Link>
             );
           })}
-        </nav>
 
-        <div className="flex items-center gap-2">
-          {/* Theme Toggle */}
           <button
-            onClick={toggleTheme}
-            className="p-2 rounded-md hover:bg-card transition-colors text-secondary hover:text-foreground"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            className="p-2 rounded-md text-secondary hover:text-foreground hover:bg-card transition-colors ml-1"
             aria-label="테마 변경"
           >
-            <Sun className="w-5 h-5 hidden dark:block" />
-            <Moon className="w-5 h-5 block dark:hidden" />
-          </button>
-
-          {/* Mobile Menu Button */}
-          <button
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden p-2 rounded-md hover:bg-card transition-colors"
-            aria-label="메뉴 열기"
-          >
-            {isMenuOpen ? (
-              <X className="w-5 h-5" />
-            ) : (
-              <Menu className="w-5 h-5" />
-            )}
+            <Sun className="w-4 h-4 hidden dark:block" />
+            <Moon className="w-4 h-4 block dark:hidden" />
           </button>
         </div>
       </div>
-
-      {/* Mobile Navigation */}
-      {isMenuOpen && (
-        <nav className="md:hidden border-t border-border bg-background">
-          <div className="max-w-6xl mx-auto px-4 py-2">
-            {navItems.map((item) => {
-              const isActive =
-                pathname === item.href ||
-                (item.href !== '/' && pathname.startsWith(item.href));
-              const Icon = item.icon;
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setIsMenuOpen(false)}
-                  className={`flex items-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-secondary hover:text-foreground hover:bg-card'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-        </nav>
-      )}
     </header>
   );
 }

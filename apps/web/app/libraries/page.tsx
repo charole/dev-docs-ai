@@ -1,97 +1,138 @@
-import { Suspense } from 'react';
-import {
-  LibraryCard,
-  LibraryCardSkeleton,
-} from '../../components/library/library-card';
-import type { Library } from '../../lib/api';
+import Link from 'next/link';
+import { CheckCircle2, ExternalLink } from 'lucide-react';
 
-// SSR - 라이브러리 목록을 서버에서 가져옴
+interface Library {
+  id: string;
+  name: string;
+  displayName: string;
+  description: string;
+  officialUrl: string;
+  docsUrl: string;
+  githubUrl: string;
+  npmPackage: string;
+  latestVersion: string;
+  supportedFrameworks: string[];
+  isActive: boolean;
+}
+
 async function getLibraries(): Promise<Library[]> {
   try {
     const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/assistant/libraries`,
-      { next: { revalidate: 3600 } }, // 1시간마다 재검증
+      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/crawler/libraries`,
+      { next: { revalidate: 60 } },
     );
     if (!res.ok) return [];
     return res.json();
   } catch {
-    // 개발 중에는 목업 데이터 반환
-    return [
-      {
-        id: '1',
-        name: 'ag-grid',
-        displayName: 'AG Grid',
-        description:
-          'The best JavaScript Data Grid in the world. High-performance, feature-rich, and fully customizable.',
-        logoUrl: 'https://www.ag-grid.com/images/ag-grid-logo.png',
-        latestVersion: '34.3.0',
-        supportedFrameworks: ['react', 'vue', 'angular', 'vanilla'],
-      },
-      {
-        id: '2',
-        name: 'highcharts',
-        displayName: 'Highcharts',
-        description:
-          'Powerful data visualization library for real-world apps. Fast, flexible, and trusted by major companies.',
-        logoUrl: 'https://www.highcharts.com/media/logo.svg',
-        latestVersion: '11.4.0',
-        supportedFrameworks: ['react', 'vue', 'angular', 'vanilla'],
-      },
-    ];
+    return [];
   }
 }
 
-function LibraryListSkeleton() {
-  return (
-    <div className="grid gap-6 md:grid-cols-2">
-      {[1, 2, 3, 4].map((i) => (
-        <LibraryCardSkeleton key={i} />
-      ))}
-    </div>
-  );
-}
-
-async function LibraryList() {
+export default async function LibrariesPage() {
   const libraries = await getLibraries();
 
-  if (libraries.length === 0) {
-    return (
-      <div className="text-center py-16">
-        <p className="text-secondary">등록된 라이브러리가 없습니다.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      {libraries.map((library) => (
-        <LibraryCard key={library.id} library={library} />
-      ))}
-    </div>
-  );
-}
-
-export default function LibrariesPage() {
-  return (
-    <div className="min-h-screen bg-background">
-      <main className="max-w-6xl mx-auto px-4 py-12">
-        <div className="mb-10">
-          <h1 className="text-3xl font-bold mb-3">
-            지원 <span className="gradient-text">라이브러리</span>
-          </h1>
-          <p className="text-secondary">
-            AI 어시스턴트가 지원하는 개발 라이브러리 목록입니다. 각 라이브러리에
-            대해 질문하고, 코드 리뷰를 받고, 마이그레이션 가이드를 확인하세요.
+    <div className="min-h-screen py-12 px-4">
+      <div className="max-w-3xl mx-auto space-y-8">
+        <header>
+          <h1 className="text-2xl font-bold mb-2">지원 라이브러리</h1>
+          <p className="text-secondary text-sm">
+            AI 검색이 가능한 라이브러리 목록입니다
           </p>
-        </div>
+        </header>
 
-        <Suspense fallback={<LibraryListSkeleton />}>
-          <LibraryList />
-        </Suspense>
-      </main>
+        {libraries.length === 0 ? (
+          <div className="text-center py-12 text-secondary">
+            등록된 라이브러리가 없습니다
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {libraries.map((lib) => (
+              <article
+                key={lib.id}
+                className="p-5 rounded-lg border border-border bg-card"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h2 className="text-lg font-semibold">
+                        {lib.displayName}
+                      </h2>
+                      <span className="text-xs text-secondary bg-background px-2 py-0.5 rounded">
+                        {lib.latestVersion}
+                      </span>
+                    </div>
+                    <p className="text-sm text-secondary mb-3">
+                      {lib.description}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {lib.supportedFrameworks.map((fw) => (
+                        <span
+                          key={fw}
+                          className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded capitalize"
+                        >
+                          {fw}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap gap-3 text-xs">
+                      <a
+                        href={lib.officialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-secondary hover:text-foreground transition-colors"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        공식 사이트
+                      </a>
+                      <a
+                        href={lib.docsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-secondary hover:text-foreground transition-colors"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        문서
+                      </a>
+                      <a
+                        href={lib.githubUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-secondary hover:text-foreground transition-colors"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        GitHub
+                      </a>
+                      <span className="text-secondary">
+                        npm: {lib.npmPackage}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-2">
+                    {lib.isActive && (
+                      <div className="flex items-center gap-1">
+                        <CheckCircle2 className="w-4 h-4 text-accent-green" />
+                        <span className="text-xs text-accent-green">활성</span>
+                      </div>
+                    )}
+                    <Link
+                      href={`/chat?library=${lib.name}`}
+                      className="text-xs btn btn-primary px-3 py-1.5"
+                    >
+                      AI 채팅
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-// ISR - 정적 생성 + 주기적 재검증
-export const revalidate = 3600;
+export const revalidate = 60;
