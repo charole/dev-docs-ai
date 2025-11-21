@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 export interface GitHubRelease {
   id: number;
@@ -32,6 +33,18 @@ export interface ParsedChange {
 export class GitHubService {
   private readonly logger = new Logger(GitHubService.name);
   private readonly apiBase = 'https://api.github.com';
+  private readonly token?: string;
+
+  constructor(private configService: ConfigService) {
+    this.token = this.configService.get<string>('github.token');
+    if (this.token) {
+      this.logger.log('GitHub token configured (rate limit: 5000/hour)');
+    } else {
+      this.logger.warn(
+        'No GitHub token configured (rate limit: 60/hour). Set GITHUB_TOKEN in .env',
+      );
+    }
+  }
 
   /**
    * GitHub URL에서 owner/repo 추출
@@ -54,19 +67,31 @@ export class GitHubService {
     const { perPage = 30, page = 1 } = options;
     const url = `${this.apiBase}/repos/${owner}/${repo}/releases?per_page=${perPage}&page=${page}`;
 
-    this.logger.log(`Fetching releases from ${owner}/${repo}`);
+    this.logger.log(`Fetching releases from ${owner}/${repo} (page ${page})`);
 
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/vnd.github.v3+json',
-        'User-Agent': 'DevDocs-AI',
-      },
-    });
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github.v3+json',
+      'User-Agent': 'DevDocs-AI',
+    };
+
+    // 토큰이 있으면 Authorization 헤더 추가 (rate limit 5000/hour)
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    const response = await fetch(url, { headers });
 
     if (!response.ok) {
       if (response.status === 404) {
         this.logger.warn(`Repository not found: ${owner}/${repo}`);
         return [];
+      }
+      if (response.status === 403) {
+        const remaining = response.headers.get('x-ratelimit-remaining');
+        const resetTime = response.headers.get('x-ratelimit-reset');
+        this.logger.error(
+          `Rate limit exceeded. Remaining: ${remaining}, Reset: ${resetTime ? new Date(parseInt(resetTime) * 1000).toISOString() : 'unknown'}`,
+        );
       }
       throw new Error(`GitHub API error: ${response.status}`);
     }

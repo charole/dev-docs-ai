@@ -26,4 +26,8 @@ export default () => ({
     index: process.env.PINECONE_INDEX || 'doc-assistant',
     environment: process.env.PINECONE_ENVIRONMENT || 'us-east-1',
   },
+
+  github: {
+    token: process.env.GITHUB_TOKEN,
+  },
 });
