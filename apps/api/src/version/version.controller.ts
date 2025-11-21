@@ -53,11 +53,16 @@ export class VersionController {
 
   /**
    * GitHub Releases에서 모든 라이브러리 버전 동기화
+   * @query force=true: 기존 데이터 삭제 후 다시 저장
    * @query translate=true: LLM으로 한국어 번역 포함
    */
   @Post('sync-all')
-  async syncAllFromGitHub(@Query('translate') translate?: string) {
+  async syncAllFromGitHub(
+    @Query('force') force?: string,
+    @Query('translate') translate?: string,
+  ) {
     return this.versionService.syncAllFromGitHub({
+      force: force === 'true',
       translate: translate === 'true',
     });
   }

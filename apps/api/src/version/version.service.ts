@@ -262,13 +262,17 @@ JSON 형식으로 응답해주세요:
 
   /**
    * 모든 라이브러리의 GitHub Releases 동기화
+   * @param options.force true면 기존 데이터 삭제 후 다시 저장
    * @param options.translate true면 LLM으로 한국어 번역 포함
    */
-  async syncAllFromGitHub(options: { translate?: boolean } = {}): Promise<{
+  async syncAllFromGitHub(
+    options: { force?: boolean; translate?: boolean } = {},
+  ): Promise<{
     results: {
       library: string;
       synced: number;
       skipped: number;
+      updated: number;
       translated: number;
       error?: string;
     }[];
@@ -285,6 +289,7 @@ JSON 형식으로 응답해주세요:
           library: library.name,
           synced: 0,
           skipped: 0,
+          updated: 0,
           translated: 0,
           error: 'No GitHub URL',
         });
@@ -293,12 +298,14 @@ JSON 형식으로 응답해주세요:
 
       try {
         const result = await this.syncFromGitHub(library.name, {
+          force: options.force,
           translate: options.translate,
         });
         results.push({
           library: library.name,
           synced: result.synced,
           skipped: result.skipped,
+          updated: result.updated,
           translated: result.translated,
           error:
             result.errors.length > 0 ? result.errors.join(', ') : undefined,
@@ -308,6 +315,7 @@ JSON 형식으로 응답해주세요:
           library: library.name,
           synced: 0,
           skipped: 0,
+          updated: 0,
           translated: 0,
           error: error instanceof Error ? error.message : 'Unknown error',
         });
