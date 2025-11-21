@@ -76,14 +76,16 @@ export class VersionService {
   /**
    * GitHub Releases에서 버전 변경사항 동기화
    * @param options.force true면 기존 데이터 삭제 후 다시 저장
+   * @param options.translate true면 LLM으로 한국어 번역 포함
    */
   async syncFromGitHub(
     libraryIdOrName: string,
-    options: { maxPages?: number; force?: boolean } = {},
+    options: { maxPages?: number; force?: boolean; translate?: boolean } = {},
   ): Promise<{
     synced: number;
     skipped: number;
     updated: number;
+    translated: number;
     errors: string[];
   }> {
     const library = await this.findLibrary(libraryIdOrName);
@@ -95,9 +97,9 @@ export class VersionService {
       throw new Error(`No GitHub URL configured for ${library.name}`);
     }
 
-    const { force = false } = options;
+    const { force = false, translate = false } = options;
     this.logger.log(
-      `Syncing releases from GitHub for ${library.name}${force ? ' (force update)' : ''}`,
+      `Syncing releases from GitHub for ${library.name}${force ? ' (force update)' : ''}${translate ? ' (with translation)' : ''}`,
     );
 
     const releases = await this.githubService.fetchAndParseReleases(
@@ -108,6 +110,7 @@ export class VersionService {
     let synced = 0;
     let skipped = 0;
     let updated = 0;
+    let translated = 0;
     const errors: string[] = [];
 
     for (const release of releases) {
@@ -136,6 +139,26 @@ export class VersionService {
           const changeType = this.mapChangeType(change.type);
           const category = this.detectCategory(change.title);
 
+          // 번역 처리
+          let titleKo: string | undefined;
+          let descriptionKo: string | undefined;
+
+          if (translate) {
+            try {
+              const translation = await this.translateChangeItem(
+                change.title,
+                change.description,
+              );
+              titleKo = translation.titleKo;
+              descriptionKo = translation.descriptionKo;
+              translated++;
+            } catch (translationError) {
+              this.logger.warn(
+                `Translation failed for ${release.version}: ${translationError}`,
+              );
+            }
+          }
+
           await this.versionChangeRepository.save({
             libraryId: library.id,
             version: release.version,
@@ -143,6 +166,8 @@ export class VersionService {
             category,
             title: change.title,
             description: change.description,
+            titleKo,
+            descriptionKo,
             sourceUrl: release.url,
             prUrl: change.prNumber
               ? `${library.githubUrl}/pull/${change.prNumber}`
@@ -152,13 +177,25 @@ export class VersionService {
 
         // 변경사항이 없는 릴리스도 기록 (최소 1개)
         if (release.changes.length === 0) {
+          let titleKo: string | undefined;
+          const defaultTitle = release.name || `Release ${release.version}`;
+          const defaultDesc = `Released on ${release.publishedAt.toISOString().split('T')[0]}`;
+
+          if (translate) {
+            titleKo = `${release.version} 버전 릴리스`;
+          }
+
           await this.versionChangeRepository.save({
             libraryId: library.id,
             version: release.version,
             changeType: 'changed',
             category: 'other',
-            title: release.name || `Release ${release.version}`,
-            description: `Released on ${release.publishedAt.toISOString().split('T')[0]}`,
+            title: defaultTitle,
+            description: defaultDesc,
+            titleKo,
+            descriptionKo: translate
+              ? `${release.publishedAt.toISOString().split('T')[0]}에 릴리스됨`
+              : undefined,
             sourceUrl: release.url,
           });
         }
@@ -178,20 +215,61 @@ export class VersionService {
     }
 
     this.logger.log(
-      `GitHub sync for ${library.name}: synced=${synced}, updated=${updated}, skipped=${skipped}, errors=${errors.length}`,
+      `GitHub sync for ${library.name}: synced=${synced}, updated=${updated}, skipped=${skipped}, translated=${translated}, errors=${errors.length}`,
     );
 
-    return { synced, skipped, updated, errors };
+    return { synced, skipped, updated, translated, errors };
+  }
+
+  /**
+   * 개별 변경사항을 한국어로 번역 (내부 헬퍼)
+   */
+  private async translateChangeItem(
+    title: string,
+    description: string,
+  ): Promise<{ titleKo: string; descriptionKo: string }> {
+    const prompt = `다음 소프트웨어 변경사항을 개발자가 이해하기 쉽게 한국어로 번역해주세요.
+기술 용어(API 이름, 함수명, 옵션명 등)는 번역하지 말고 그대로 유지하세요.
+간결하고 명확하게 번역해주세요.
+
+제목: ${title}
+설명: ${description}
+
+JSON 형식으로 응답해주세요:
+{"titleKo": "번역된 제목", "descriptionKo": "번역된 설명"}`;
+
+    const response = await this.llm.invoke(prompt);
+    const content =
+      typeof response.content === 'string'
+        ? response.content
+        : JSON.stringify(response.content);
+
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      throw new Error('Failed to parse translation response');
+    }
+
+    const parsed = JSON.parse(jsonMatch[0]) as {
+      titleKo: string;
+      descriptionKo: string;
+    };
+
+    // Rate limit 방지 (200ms 딜레이)
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    return parsed;
   }
 
   /**
    * 모든 라이브러리의 GitHub Releases 동기화
+   * @param options.translate true면 LLM으로 한국어 번역 포함
    */
-  async syncAllFromGitHub(): Promise<{
+  async syncAllFromGitHub(options: { translate?: boolean } = {}): Promise<{
     results: {
       library: string;
       synced: number;
       skipped: number;
+      translated: number;
       error?: string;
     }[];
   }> {
@@ -207,17 +285,21 @@ export class VersionService {
           library: library.name,
           synced: 0,
           skipped: 0,
+          translated: 0,
           error: 'No GitHub URL',
         });
         continue;
       }
 
       try {
-        const result = await this.syncFromGitHub(library.name);
+        const result = await this.syncFromGitHub(library.name, {
+          translate: options.translate,
+        });
         results.push({
           library: library.name,
           synced: result.synced,
           skipped: result.skipped,
+          translated: result.translated,
           error:
             result.errors.length > 0 ? result.errors.join(', ') : undefined,
         });
@@ -226,6 +308,7 @@ export class VersionService {
           library: library.name,
           synced: 0,
           skipped: 0,
+          translated: 0,
           error: error instanceof Error ? error.message : 'Unknown error',
         });
       }

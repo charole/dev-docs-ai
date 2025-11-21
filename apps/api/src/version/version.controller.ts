@@ -34,26 +34,32 @@ export class VersionController {
   /**
    * GitHub Releases에서 특정 라이브러리 버전 동기화
    * @query force=true: 기존 데이터 삭제 후 다시 저장
+   * @query translate=true: LLM으로 한국어 번역 포함
    */
   @Post('sync/:libraryIdOrName')
   async syncFromGitHub(
     @Param('libraryIdOrName') libraryIdOrName: string,
     @Query('maxPages') maxPages?: string,
     @Query('force') force?: string,
+    @Query('translate') translate?: string,
   ) {
     const result = await this.versionService.syncFromGitHub(libraryIdOrName, {
       maxPages: maxPages ? parseInt(maxPages, 10) : undefined,
       force: force === 'true',
+      translate: translate === 'true',
     });
     return result;
   }
 
   /**
    * GitHub Releases에서 모든 라이브러리 버전 동기화
+   * @query translate=true: LLM으로 한국어 번역 포함
    */
   @Post('sync-all')
-  async syncAllFromGitHub() {
-    return this.versionService.syncAllFromGitHub();
+  async syncAllFromGitHub(@Query('translate') translate?: string) {
+    return this.versionService.syncAllFromGitHub({
+      translate: translate === 'true',
+    });
   }
 
   /**
