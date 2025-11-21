@@ -1,126 +1,302 @@
-# Turborepo starter
+# DevDocs AI
 
-This is a community-maintained example. If you experience a problem, please submit a pull request with a fix. GitHub Issues will be closed.
+개발 라이브러리 문서를 AI로 검색하고 질문할 수 있는 스마트 어시스턴트입니다.
 
-## Using this example
+- **지원 라이브러리**: AG Grid, Highcharts, tRPC, TanStack Query
+- **주요 기능**: AI 채팅, 버전 히스토리, 마이그레이션 가이드
 
-Run the following command:
+## 🏗️ 아키텍처
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                        DevDocs AI                               │
+├─────────────────────────────────────────────────────────────────┤
+│  apps/web (Next.js 15)          │  apps/api (NestJS)            │
+│  - SSG/SSR 페이지               │  - REST API                   │
+│  - AI 채팅 인터페이스           │  - 크롤러                     │
+│  - 버전 히스토리                │  - LangChain + OpenAI         │
+│                                 │  - 벡터 검색 (RAG)            │
+├─────────────────────────────────────────────────────────────────┤
+│  PostgreSQL (메타데이터)        │  Chroma (벡터 DB)             │
+│  - libraries                    │  - 문서 임베딩                │
+│  - documents                    │  - 시맨틱 검색                │
+│  - version_changes              │                               │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+## 🚀 빠른 시작
+
+### 1. 환경 설정
 
 ```bash
-npx create-turbo@latest -e with-nestjs
+# 의존성 설치
+bun install
+
+# 환경 변수 설정
+cp apps/api/.env.example apps/api/.env
 ```
 
-## What's inside?
+**필수 환경 변수** (`apps/api/.env`):
 
-This Turborepo includes the following packages & apps:
+```env
+# OpenAI (필수)
+OPENAI_API_KEY=sk-proj-xxxxx
 
-### Apps and Packages
+# GitHub (권장 - rate limit 5000/hour)
+GITHUB_TOKEN=ghp_xxxxx
 
-```shell
-.
-├── apps
-│   ├── api                       # NestJS app (https://nestjs.com).
-│   └── web                       # Next.js app (https://nextjs.org).
-└── packages
-    ├── @repo/api                 # Shared `NestJS` resources.
-    ├── @repo/eslint-config       # `eslint` configurations (includes `prettier`)
-    ├── @repo/jest-config         # `jest` configurations
-    ├── @repo/typescript-config   # `tsconfig.json`s used throughout the monorepo
-    └── @repo/ui                  # Shareable stub React component library.
+# PostgreSQL
+DATABASE_HOST=localhost
+DATABASE_PORT=5432
+DATABASE_USER=postgres
+DATABASE_PASSWORD=postgres
+DATABASE_NAME=mydb
+
+# Vector Store
+VECTOR_STORE=chroma
+CHROMA_URL=http://localhost:8000
+CHROMA_COLLECTION=doc-assistant
 ```
 
-Each package and application are mostly written in [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This `Turborepo` has some additional tools already set for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type-safety
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-- [Jest](https://prettier.io) & [Playwright](https://playwright.dev/) for testing
-
-### Commands
-
-This `Turborepo` already configured useful commands for all your apps and packages.
-
-#### Build
-
-- Turborepo 사용 시 @repo로 받은 다른 패키지의 아이템들의 경로를 찾지 못하는 경우가 있음. 경로 관련 이슈가 발생하면 build 실행하여 해당 경로의 패키지들을 빌드해주면 정상적으로 패키지 인식됨
+### 2. Docker 실행
 
 ```bash
-# Will build all the app & packages with the supported `build` script.
-pnpm run build
-
-# ℹ️ If you plan to only build apps individually,
-# Please make sure you've built the packages first.
+docker-compose up -d
 ```
 
-#### Develop
+PostgreSQL (5432)과 Chroma (8000)가 실행됩니다.
+
+### 3. 서버 실행
 
 ```bash
-# Will run the development server for all the app & packages with the supported `dev` script.
-pnpm run dev
+# 개발 모드
+bun run dev
+
+# API: http://localhost:3000
+# Web: http://localhost:3001
 ```
 
-#### test
+## 📋 데이터 초기화 플로우
+
+아래 순서대로 실행하세요:
+
+### Step 1: 라이브러리 시드 데이터 생성
 
 ```bash
-# Will launch a test suites for all the app & packages with the supported `test` script.
-pnpm run test
-
-# You can launch e2e testes with `test:e2e`
-pnpm run test:e2e
-
-# See `@repo/jest-config` to customize the behavior.
+curl -X POST http://localhost:3000/crawler/seed-libraries
 ```
 
-#### Lint
+`libraries` 테이블에 AG Grid, Highcharts, tRPC, TanStack Query 정보가 생성됩니다.
+
+**응답 예시:**
+
+```json
+[
+  { "name": "ag-grid", "displayName": "AG Grid", ... },
+  { "name": "highcharts", "displayName": "Highcharts", ... },
+  ...
+]
+```
+
+### Step 2: 버전 히스토리 동기화
+
+GitHub Releases 또는 공식 changelog에서 버전 변경사항을 가져옵니다.
 
 ```bash
-# Will lint all the app & packages with the supported `lint` script.
-# See `@repo/eslint-config` to customize the behavior.
-pnpm run lint
+# 모든 라이브러리 동기화 (번역 포함)
+curl -X POST "http://localhost:3000/version/sync-all?translate=true"
+
+# 특정 라이브러리만 동기화
+curl -X POST "http://localhost:3000/version/sync/tanstack-query?translate=true"
+
+# 기존 데이터 덮어쓰기 (force)
+curl -X POST "http://localhost:3000/version/sync/trpc?force=true&translate=true"
 ```
 
-#### Format
+**옵션:**
+| 파라미터 | 설명 |
+|---------|------|
+| `force=true` | 기존 데이터 삭제 후 다시 저장 |
+| `translate=true` | LLM으로 한국어 번역 |
+
+### Step 3: 문서 크롤링
+
+라이브러리 공식 문서를 크롤링합니다.
 
 ```bash
-# Will format all the supported `.ts,.js,json,.tsx,.jsx` files.
-# See `@repo/eslint-config/prettier-base.js` to customize the behavior.
-pnpm format
+# 특정 라이브러리 크롤링
+curl -X POST http://localhost:3000/crawler/crawl/ag-grid
+
+# 크롤링 상태 확인
+curl http://localhost:3000/crawler/jobs
 ```
 
-### Remote Caching
+⚠️ 크롤링은 시간이 오래 걸릴 수 있습니다 (라이브러리당 수분~수십분).
 
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
+### Step 4: 벡터화
 
-Turborepo can use a technique known as [Remote Caching](https://turborepo.com/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
+크롤링된 문서를 Chroma 벡터 DB에 저장합니다.
 
 ```bash
-npx turbo login
+# 벡터화 실행
+curl -X POST http://localhost:3000/vector/vectorize
+
+# 벡터 DB 상태 확인
+curl http://localhost:3000/vector/stats
 ```
 
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
+### Step 5: AI 어시스턴트 사용
 
 ```bash
-npx turbo link
+# 채팅 세션 생성
+curl -X POST http://localhost:3000/assistant/sessions
+
+# 질문하기 (스트리밍)
+curl -X POST http://localhost:3000/assistant/chat \
+  -H "Content-Type: application/json" \
+  -d '{"sessionId": "...", "message": "AG Grid에서 서버사이드 페이지네이션 구현 방법"}'
 ```
 
-## Useful Links
+웹 UI: http://localhost:3001/chat
 
-This example take some inspiration the [with-nextjs](https://github.com/vercel/turborepo/tree/main/examples/with-nextjs) `Turbo` example and [01-cats-app](https://github.com/nestjs/nest/tree/master/sample/01-cats-app) `NestJs` sample.
+## 📚 API 엔드포인트
 
-Learn more about the power of Turborepo:
+### Crawler
 
-- [Tasks](https://turborepo.com/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.com/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.com/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.com/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.com/docs/reference/configuration)
-- [CLI Usage](https://turborepo.com/docs/reference/command-line-reference)
+| Method | Endpoint                  | 설명                        |
+| ------ | ------------------------- | --------------------------- |
+| POST   | `/crawler/seed-libraries` | 라이브러리 시드 데이터 생성 |
+| GET    | `/crawler/libraries`      | 라이브러리 목록             |
+| POST   | `/crawler/crawl/:library` | 문서 크롤링 시작            |
+| GET    | `/crawler/jobs`           | 크롤링 작업 목록            |
+
+### Version
+
+| Method | Endpoint                               | 설명                       |
+| ------ | -------------------------------------- | -------------------------- |
+| POST   | `/version/sync/:library`               | GitHub에서 버전 동기화     |
+| POST   | `/version/sync-all`                    | 모든 라이브러리 동기화     |
+| POST   | `/version/sync-auto/:library`          | 설정에 따라 자동 소스 선택 |
+| GET    | `/version/summary`                     | 버전 요약                  |
+| GET    | `/version/:library/versions`           | 버전 목록                  |
+| GET    | `/version/:library/changes`            | 변경사항 목록              |
+| GET    | `/version/:library/version/:version`   | 버전 상세                  |
+| POST   | `/version/:library/translate/:version` | 버전 번역                  |
+
+### Vector
+
+| Method | Endpoint            | 설명         |
+| ------ | ------------------- | ------------ |
+| POST   | `/vector/vectorize` | 문서 벡터화  |
+| GET    | `/vector/stats`     | 벡터 DB 통계 |
+| POST   | `/vector/search`    | 시맨틱 검색  |
+
+### Assistant
+
+| Method | Endpoint                  | 설명               |
+| ------ | ------------------------- | ------------------ |
+| POST   | `/assistant/sessions`     | 채팅 세션 생성     |
+| POST   | `/assistant/chat`         | AI 채팅 (스트리밍) |
+| GET    | `/assistant/sessions/:id` | 세션 히스토리      |
+
+## 🗄️ 데이터베이스 스키마
+
+### libraries
+
+라이브러리 기본 정보 및 크롤링 설정
+
+| 필드            | 설명                           |
+| --------------- | ------------------------------ |
+| name            | 고유 식별자 (ag-grid, trpc 등) |
+| displayName     | 표시 이름                      |
+| changelogSource | `github` \| `website`          |
+| changelogUrl    | changelog URL                  |
+| crawlConfig     | 크롤링 설정 (JSON)             |
+
+### documents
+
+크롤링된 문서
+
+| 필드         | 설명          |
+| ------------ | ------------- |
+| libraryId    | 라이브러리 FK |
+| url          | 문서 URL      |
+| content      | 문서 내용     |
+| isVectorized | 벡터화 여부   |
+
+### version_changes
+
+버전 변경사항
+
+| 필드          | 설명                      |
+| ------------- | ------------------------- |
+| libraryId     | 라이브러리 FK             |
+| libraryName   | 라이브러리 이름           |
+| version       | 버전 번호                 |
+| changeType    | breaking, added, fixed 등 |
+| title         | 변경사항 제목 (영어)      |
+| titleKo       | 제목 (한국어 번역)        |
+| description   | 설명 (영어)               |
+| descriptionKo | 설명 (한국어 번역)        |
+
+## 🔧 개발
+
+```bash
+# 린트
+bun run lint
+
+# 빌드
+bun run build
+
+# 테스트
+bun run test
+```
+
+## 📁 프로젝트 구조
+
+```
+ssu-portfolio/
+├── apps/
+│   ├── api/                 # NestJS API 서버
+│   │   ├── src/
+│   │   │   ├── assistant/   # AI 어시스턴트
+│   │   │   ├── crawler/     # 문서 크롤러
+│   │   │   ├── changelog/   # 웹사이트 changelog 크롤러
+│   │   │   ├── database/    # TypeORM 엔티티
+│   │   │   ├── github/      # GitHub API
+│   │   │   ├── vector/      # 벡터 DB (Chroma/Pinecone)
+│   │   │   └── version/     # 버전 관리
+│   │   └── .env
+│   └── web/                 # Next.js 웹 앱
+│       └── app/
+│           ├── chat/        # AI 채팅 페이지
+│           ├── libraries/   # 라이브러리 목록
+│           └── versions/    # 버전 히스토리 (SSG)
+├── packages/
+│   ├── ui/                  # 공유 UI 컴포넌트
+│   └── trpc/                # tRPC 설정
+├── docker-compose.yml
+└── turbo.json
+```
+
+## 💡 Changelog 소스 설정
+
+라이브러리마다 changelog 소스가 다릅니다:
+
+| 라이브러리     | Source    | 이유                            |
+| -------------- | --------- | ------------------------------- |
+| AG Grid        | `website` | GitHub Release에 상세 내용 없음 |
+| Highcharts     | `github`  | GitHub Release에 상세 내용 있음 |
+| tRPC           | `github`  | GitHub Release에 상세 내용 있음 |
+| TanStack Query | `github`  | GitHub Release에 상세 내용 있음 |
+
+AG Grid처럼 공식 changelog 페이지가 있는 경우:
+
+```bash
+# 자동으로 website에서 가져옴
+curl -X POST "http://localhost:3000/version/sync-auto/ag-grid"
+```
+
+## 📝 라이선스
+
+MIT
