@@ -6,11 +6,13 @@ import { VersionChange } from '../database/entities/version-change.entity';
 import { Library } from '../database/entities/library.entity';
 import { Document } from '../database/entities/document.entity';
 import { GitHubModule } from '../github/github.module';
+import { ChangelogModule } from '../changelog/changelog.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([VersionChange, Library, Document]),
     GitHubModule,
+    ChangelogModule,
   ],
   controllers: [VersionController],
   providers: [VersionService],

@@ -38,6 +38,10 @@ export class VersionChange {
   @Index()
   libraryId: string;
 
+  @Column()
+  @Index()
+  libraryName: string;
+
   @ManyToOne(() => Library, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'libraryId' })
   library: Library;

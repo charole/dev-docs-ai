@@ -9,6 +9,7 @@ import {
 import { Document } from './document.entity';
 
 export type FrameworkType = 'react' | 'vue' | 'angular' | 'vanilla' | 'all';
+export type ChangelogSource = 'github' | 'website' | 'npm';
 
 @Entity('libraries')
 export class Library {
@@ -35,6 +36,17 @@ export class Library {
 
   @Column({ nullable: true })
   npmPackage: string;
+
+  // Changelog 소스 설정
+  @Column({
+    type: 'enum',
+    enum: ['github', 'website', 'npm'],
+    default: 'github',
+  })
+  changelogSource: ChangelogSource;
+
+  @Column({ nullable: true })
+  changelogUrl: string;
 
   @Column({ nullable: true })
   latestVersion: string;

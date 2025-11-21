@@ -11,6 +11,7 @@ import {
 import { Library } from '../database/entities/library.entity';
 import { Document } from '../database/entities/document.entity';
 import { GitHubService } from '../github/github.service';
+import { ChangelogCrawlerService } from '../changelog/changelog-crawler.service';
 
 export interface ParsedChange {
   version: string;
@@ -64,6 +65,7 @@ export class VersionService {
     @InjectRepository(Document)
     private documentRepository: Repository<Document>,
     private githubService: GitHubService,
+    private changelogCrawlerService: ChangelogCrawlerService,
     private configService: ConfigService,
   ) {
     this.llm = new ChatOpenAI({
@@ -161,6 +163,7 @@ export class VersionService {
 
           await this.versionChangeRepository.save({
             libraryId: library.id,
+            libraryName: library.name,
             version: release.version,
             changeType,
             category,
@@ -187,6 +190,7 @@ export class VersionService {
 
           await this.versionChangeRepository.save({
             libraryId: library.id,
+            libraryName: library.name,
             version: release.version,
             changeType: 'changed',
             category: 'other',
@@ -326,6 +330,183 @@ JSON 형식으로 응답해주세요:
     }
 
     return { results };
+  }
+
+  /**
+   * 라이브러리 설정에 따라 적절한 소스에서 버전 동기화
+   * changelogSource: 'github' | 'website' | 'npm'
+   */
+  async syncVersionChanges(
+    libraryIdOrName: string,
+    options: { force?: boolean; translate?: boolean } = {},
+  ): Promise<{
+    synced: number;
+    skipped: number;
+    updated: number;
+    translated: number;
+    source: string;
+    errors: string[];
+  }> {
+    const library = await this.findLibrary(libraryIdOrName);
+    if (!library) {
+      throw new Error(`Library not found: ${libraryIdOrName}`);
+    }
+
+    const source = library.changelogSource || 'github';
+    this.logger.log(
+      `Syncing version changes for ${library.name} from ${source}`,
+    );
+
+    switch (source) {
+      case 'website':
+        return this.syncFromWebsite(library, options);
+      case 'github':
+      default:
+        return {
+          ...(await this.syncFromGitHub(libraryIdOrName, options)),
+          source: 'github',
+        };
+    }
+  }
+
+  /**
+   * 웹사이트 changelog에서 버전 동기화 (AG Grid, Highcharts 등)
+   */
+  private async syncFromWebsite(
+    library: Library,
+    options: { force?: boolean; translate?: boolean } = {},
+  ): Promise<{
+    synced: number;
+    skipped: number;
+    updated: number;
+    translated: number;
+    source: string;
+    errors: string[];
+  }> {
+    const { force = false, translate = false } = options;
+    let synced = 0;
+    let skipped = 0;
+    let updated = 0;
+    let translated = 0;
+    const errors: string[] = [];
+
+    try {
+      let entries;
+
+      // 라이브러리별 크롤러 선택
+      if (library.name === 'ag-grid') {
+        entries = await this.changelogCrawlerService.fetchAgGridChangelogApi();
+      } else if (library.name === 'highcharts') {
+        entries = await this.changelogCrawlerService.crawlHighchartsChangelog();
+      } else {
+        throw new Error(
+          `No website crawler configured for ${library.name}. Use changelogSource: 'github' instead.`,
+        );
+      }
+
+      for (const entry of entries) {
+        try {
+          // 버전 존재 여부 확인
+          const existingChanges = await this.versionChangeRepository.find({
+            where: { libraryId: library.id, version: entry.version },
+          });
+
+          if (existingChanges.length > 0) {
+            if (force) {
+              await this.versionChangeRepository.delete({
+                libraryId: library.id,
+                version: entry.version,
+              });
+              updated++;
+            } else {
+              skipped++;
+              continue;
+            }
+          }
+
+          // 변경사항 저장
+          for (const change of entry.changes) {
+            const changeType = change.type as ChangeType;
+            const category = this.detectCategory(change.title);
+
+            let titleKo: string | undefined;
+            let descriptionKo: string | undefined;
+
+            if (translate) {
+              try {
+                const translation = await this.translateChangeItem(
+                  change.title,
+                  change.description,
+                );
+                titleKo = translation.titleKo;
+                descriptionKo = translation.descriptionKo;
+                translated++;
+              } catch {
+                this.logger.warn(
+                  `Translation failed for ${entry.version}: ${change.title}`,
+                );
+              }
+            }
+
+            await this.versionChangeRepository.save({
+              libraryId: library.id,
+              libraryName: library.name,
+              version: entry.version,
+              changeType,
+              category,
+              title: change.title,
+              description: change.description,
+              titleKo,
+              descriptionKo,
+              sourceUrl: library.changelogUrl || library.officialUrl,
+              issueUrl: change.ticketNumber
+                ? `${library.githubUrl}/issues/${change.ticketNumber}`
+                : undefined,
+            });
+          }
+
+          // 변경사항이 없어도 버전은 기록
+          if (entry.changes.length === 0) {
+            await this.versionChangeRepository.save({
+              libraryId: library.id,
+              libraryName: library.name,
+              version: entry.version,
+              changeType: 'changed',
+              category: 'other',
+              title: `Release ${entry.version}`,
+              description: entry.date
+                ? `Released on ${entry.date}`
+                : `Version ${entry.version} released`,
+              titleKo: translate ? `${entry.version} 버전 릴리스` : undefined,
+              descriptionKo: translate ? '릴리스됨' : undefined,
+              sourceUrl: library.changelogUrl || library.officialUrl,
+            });
+          }
+
+          synced++;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Unknown error';
+          errors.push(`${entry.version}: ${message}`);
+        }
+      }
+
+      // 최신 버전 업데이트
+      if (entries.length > 0) {
+        const latestVersion = entries[0].version;
+        await this.libraryRepository.update(library.id, { latestVersion });
+      }
+
+      this.logger.log(
+        `Website sync for ${library.name}: synced=${synced}, updated=${updated}, skipped=${skipped}, translated=${translated}`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      errors.push(message);
+      this.logger.error(`Website sync failed for ${library.name}: ${message}`);
+    }
+
+    return { synced, skipped, updated, translated, source: 'website', errors };
   }
 
   /**

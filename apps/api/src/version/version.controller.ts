@@ -68,6 +68,22 @@ export class VersionController {
   }
 
   /**
+   * 라이브러리 설정에 따라 적절한 소스에서 버전 동기화
+   * (changelogSource: github | website)
+   */
+  @Post('sync-auto/:libraryIdOrName')
+  async syncVersionChanges(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Query('force') force?: string,
+    @Query('translate') translate?: string,
+  ) {
+    return this.versionService.syncVersionChanges(libraryIdOrName, {
+      force: force === 'true',
+      translate: translate === 'true',
+    });
+  }
+
+  /**
    * 모든 라이브러리의 버전 변경사항 요약
    */
   @Get('summary')

@@ -773,6 +773,8 @@ export class CrawlerService {
           'vanilla',
         ] as FrameworkType[],
         logoUrl: 'https://www.ag-grid.com/images/ag-grid-logo.png',
+        changelogSource: 'website' as const,
+        changelogUrl: 'https://www.ag-grid.com/changelog/',
         crawlConfig: {
           baseUrl: 'https://www.ag-grid.com/react-data-grid/',
           sitemapUrl: 'https://www.ag-grid.com/sitemap.xml',
@@ -814,6 +816,8 @@ export class CrawlerService {
           'vanilla',
         ] as FrameworkType[],
         logoUrl: 'https://www.highcharts.com/media/logo.svg',
+        changelogSource: 'github' as const,
+        changelogUrl: 'https://github.com/highcharts/highcharts/releases',
         crawlConfig: {
           baseUrl: 'https://www.highcharts.com/docs/',
           sitemapUrl: 'https://www.highcharts.com/sitemap.xml',
@@ -842,6 +846,8 @@ export class CrawlerService {
         latestVersion: '11.0.0',
         supportedFrameworks: ['react', 'vanilla'] as FrameworkType[],
         logoUrl: 'https://trpc.io/img/logo.svg',
+        changelogSource: 'github' as const,
+        changelogUrl: 'https://github.com/trpc/trpc/releases',
         crawlConfig: {
           baseUrl: 'https://trpc.io/docs/',
           sitemapUrl: 'https://trpc.io/sitemap.xml',
@@ -870,6 +876,8 @@ export class CrawlerService {
         ] as FrameworkType[],
         logoUrl:
           'https://tanstack.com/_build/assets/logo-color-600w-Bx4vtR8J.png',
+        changelogSource: 'github' as const,
+        changelogUrl: 'https://github.com/TanStack/query/releases',
         crawlConfig: {
           baseUrl: 'https://tanstack.com/query/latest/docs/',
           sitemapUrl: 'https://tanstack.com/sitemap.xml',
