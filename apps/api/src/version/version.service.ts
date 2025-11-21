@@ -11,7 +11,10 @@ import {
 import { Library } from '../database/entities/library.entity';
 import { Document } from '../database/entities/document.entity';
 import { GitHubService } from '../github/github.service';
-import { ChangelogCrawlerService } from '../changelog/changelog-crawler.service';
+import {
+  ChangelogCrawlerService,
+  ChangelogEntry,
+} from '../changelog/changelog-crawler.service';
 
 export interface ParsedChange {
   version: string;
@@ -391,7 +394,7 @@ JSON 형식으로 응답해주세요:
     const errors: string[] = [];
 
     try {
-      let entries;
+      let entries: ChangelogEntry[];
 
       // 라이브러리별 크롤러 선택
       if (library.name === 'ag-grid') {
