@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
+import { ChatOpenAI } from '@langchain/openai';
 import {
   VersionChange,
   ChangeType,
@@ -52,6 +54,7 @@ export interface ConflictAnalysis {
 @Injectable()
 export class VersionService {
   private readonly logger = new Logger(VersionService.name);
+  private llm: ChatOpenAI;
 
   constructor(
     @InjectRepository(VersionChange)
@@ -61,7 +64,14 @@ export class VersionService {
     @InjectRepository(Document)
     private documentRepository: Repository<Document>,
     private githubService: GitHubService,
-  ) {}
+    private configService: ConfigService,
+  ) {
+    this.llm = new ChatOpenAI({
+      openAIApiKey: this.configService.get<string>('openai.apiKey'),
+      modelName: 'gpt-4o-mini',
+      temperature: 0.3,
+    });
+  }
 
   /**
    * GitHub Releases에서 버전 변경사항 동기화
@@ -979,5 +989,160 @@ export class VersionService {
       affectedApis: [...affectedApis],
       criticalChanges,
     };
+  }
+
+  /**
+   * 특정 버전의 상세 정보 조회
+   */
+  async getVersionDetail(
+    libraryIdOrName: string,
+    version: string,
+  ): Promise<{
+    library: { name: string; displayName: string };
+    version: string;
+    changes: VersionChange[];
+    stats: { total: number; breaking: number; added: number; fixed: number };
+  } | null> {
+    const library = await this.findLibrary(libraryIdOrName);
+    if (!library) return null;
+
+    const changes = await this.versionChangeRepository.find({
+      where: { libraryId: library.id, version },
+      order: { changeType: 'ASC' },
+    });
+
+    if (changes.length === 0) return null;
+
+    const stats = {
+      total: changes.length,
+      breaking: changes.filter(
+        (c) => c.changeType === 'breaking' || c.changeType === 'removed',
+      ).length,
+      added: changes.filter((c) => c.changeType === 'added').length,
+      fixed: changes.filter((c) => c.changeType === 'fixed').length,
+    };
+
+    return {
+      library: { name: library.name, displayName: library.displayName },
+      version,
+      changes,
+      stats,
+    };
+  }
+
+  /**
+   * 특정 버전의 변경사항을 한국어로 번역
+   */
+  async translateVersion(
+    libraryIdOrName: string,
+    version: string,
+  ): Promise<{ translated: number; skipped: number }> {
+    const library = await this.findLibrary(libraryIdOrName);
+    if (!library) {
+      throw new Error(`Library not found: ${libraryIdOrName}`);
+    }
+
+    const changes = await this.versionChangeRepository.find({
+      where: { libraryId: library.id, version },
+    });
+
+    let translated = 0;
+    let skipped = 0;
+
+    for (const change of changes) {
+      // 이미 번역되어 있으면 스킵
+      if (change.titleKo && change.descriptionKo) {
+        skipped++;
+        continue;
+      }
+
+      try {
+        const prompt = `다음 소프트웨어 변경사항을 개발자가 이해하기 쉽게 한국어로 번역해주세요.
+기술 용어(API 이름, 함수명, 옵션명 등)는 번역하지 말고 그대로 유지하세요.
+간결하고 명확하게 번역해주세요.
+
+제목: ${change.title}
+설명: ${change.description}
+
+JSON 형식으로 응답해주세요:
+{"titleKo": "번역된 제목", "descriptionKo": "번역된 설명"}`;
+
+        const response = await this.llm.invoke(prompt);
+        const content =
+          typeof response.content === 'string'
+            ? response.content
+            : JSON.stringify(response.content);
+
+        // JSON 파싱
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]) as {
+            titleKo: string;
+            descriptionKo: string;
+          };
+
+          await this.versionChangeRepository.update(change.id, {
+            titleKo: parsed.titleKo,
+            descriptionKo: parsed.descriptionKo,
+          });
+
+          translated++;
+        }
+      } catch (error) {
+        this.logger.warn(`Failed to translate change ${change.id}: ${error}`);
+      }
+
+      // Rate limit 방지
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+
+    this.logger.log(
+      `Translation for ${library.name} v${version}: translated=${translated}, skipped=${skipped}`,
+    );
+
+    return { translated, skipped };
+  }
+
+  /**
+   * 라이브러리의 모든 버전 번역
+   */
+  async translateAllVersions(
+    libraryIdOrName: string,
+  ): Promise<{ totalTranslated: number; totalSkipped: number }> {
+    const versions = await this.getVersionList(libraryIdOrName);
+
+    let totalTranslated = 0;
+    let totalSkipped = 0;
+
+    for (const version of versions) {
+      const result = await this.translateVersion(libraryIdOrName, version);
+      totalTranslated += result.translated;
+      totalSkipped += result.skipped;
+    }
+
+    return { totalTranslated, totalSkipped };
+  }
+
+  /**
+   * SSG용: 모든 버전 목록 (라이브러리별)
+   */
+  async getAllVersionsForSSG(): Promise<
+    { libraryName: string; versions: string[] }[]
+  > {
+    const libraries = await this.libraryRepository.find({
+      where: { isActive: true },
+    });
+
+    const result = [];
+
+    for (const library of libraries) {
+      const versions = await this.getVersionList(library.name);
+      result.push({
+        libraryName: library.name,
+        versions,
+      });
+    }
+
+    return result;
   }
 }

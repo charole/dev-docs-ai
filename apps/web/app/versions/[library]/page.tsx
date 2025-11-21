@@ -262,9 +262,12 @@ export default async function LibraryVersionPage({
 
                   {/* Version header */}
                   <div className="flex items-center gap-2 mb-3 flex-wrap">
-                    <h2 className="text-lg font-semibold font-mono">
+                    <Link
+                      href={`/versions/${library}/${version}`}
+                      className="text-lg font-semibold font-mono hover:text-primary transition-colors"
+                    >
                       v{version}
-                    </h2>
+                    </Link>
                     <span
                       className={`text-xs px-2 py-0.5 rounded uppercase font-medium ${
                         versionType === 'major'
@@ -284,6 +287,12 @@ export default async function LibraryVersionPage({
                     <span className="text-xs text-secondary">
                       {versionChanges.length}개 변경
                     </span>
+                    <Link
+                      href={`/versions/${library}/${version}`}
+                      className="text-xs text-primary hover:underline ml-auto"
+                    >
+                      상세 보기 →
+                    </Link>
                   </div>
 
                   {/* Changes */}

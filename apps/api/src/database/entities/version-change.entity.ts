@@ -81,8 +81,18 @@ export class VersionChange {
   @Column({ type: 'text' })
   description: string;
 
+  // 한국어 번역 (LLM으로 생성)
+  @Column({ nullable: true })
+  titleKo: string;
+
+  @Column({ type: 'text', nullable: true })
+  descriptionKo: string;
+
   @Column({ type: 'text', nullable: true })
   migrationGuide: string;
+
+  @Column({ type: 'text', nullable: true })
+  migrationGuideKo: string;
 
   @Column({ type: 'simple-array', nullable: true })
   affectedApis: string[];

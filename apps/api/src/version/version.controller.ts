@@ -156,4 +156,51 @@ export class VersionController {
       body.code,
     );
   }
+
+  /**
+   * 특정 버전 상세 정보 (SSG용)
+   */
+  @Get(':libraryIdOrName/version/:version')
+  async getVersionDetail(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Param('version') version: string,
+  ) {
+    const detail = await this.versionService.getVersionDetail(
+      libraryIdOrName,
+      version,
+    );
+    if (!detail) {
+      return { error: 'Version not found' };
+    }
+    return detail;
+  }
+
+  /**
+   * 특정 버전 한국어 번역
+   */
+  @Post(':libraryIdOrName/translate/:version')
+  async translateVersion(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+    @Param('version') version: string,
+  ) {
+    return this.versionService.translateVersion(libraryIdOrName, version);
+  }
+
+  /**
+   * 라이브러리의 모든 버전 번역
+   */
+  @Post(':libraryIdOrName/translate-all')
+  async translateAllVersions(
+    @Param('libraryIdOrName') libraryIdOrName: string,
+  ) {
+    return this.versionService.translateAllVersions(libraryIdOrName);
+  }
+
+  /**
+   * SSG용: 모든 버전 목록
+   */
+  @Get('ssg/all-versions')
+  async getAllVersionsForSSG() {
+    return this.versionService.getAllVersionsForSSG();
+  }
 }
