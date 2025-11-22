@@ -338,6 +338,7 @@ JSON 형식으로 응답해주세요:
   /**
    * 라이브러리 설정에 따라 적절한 소스에서 버전 동기화
    * changelogSource: 'github' | 'website' | 'npm'
+   * AG Grid의 경우: GitHub(메타데이터) + Website(상세내용) 하이브리드
    */
   async syncVersionChanges(
     libraryIdOrName: string,
@@ -362,6 +363,10 @@ JSON 형식으로 응답해주세요:
 
     switch (source) {
       case 'website':
+        // AG Grid는 하이브리드 방식 (GitHub + Website 합치기)
+        if (library.name === 'ag-grid') {
+          return this.syncHybrid(library, options);
+        }
         return this.syncFromWebsite(library, options);
       case 'github':
       default:
@@ -370,6 +375,198 @@ JSON 형식으로 응답해주세요:
           source: 'github',
         };
     }
+  }
+
+  /**
+   * 하이브리드 동기화: GitHub(sourceUrl, prUrl) + Website(title, description)
+   * AG Grid처럼 GitHub에 상세 내용이 없는 경우 사용
+   */
+  private async syncHybrid(
+    library: Library,
+    options: { force?: boolean; translate?: boolean } = {},
+  ): Promise<{
+    synced: number;
+    skipped: number;
+    updated: number;
+    translated: number;
+    source: string;
+    errors: string[];
+  }> {
+    const { force = false, translate = false } = options;
+    let synced = 0;
+    let skipped = 0;
+    let updated = 0;
+    let translated = 0;
+    const errors: string[] = [];
+
+    this.logger.log(`Starting hybrid sync for ${library.name}`);
+
+    try {
+      // 1. GitHub에서 release 메타데이터 가져오기
+      const githubReleases = await this.githubService.fetchAndParseReleases(
+        library.githubUrl!,
+        { maxPages: 0 },
+      );
+      this.logger.log(
+        `Fetched ${githubReleases.length} releases from GitHub for ${library.name}`,
+      );
+
+      // GitHub 데이터를 버전별로 매핑
+      const githubMap = new Map<
+        string,
+        { sourceUrl: string; prNumbers: string[] }
+      >();
+      for (const release of githubReleases) {
+        githubMap.set(release.version, {
+          sourceUrl: release.url,
+          prNumbers: release.changes
+            .map((c) => c.prNumber)
+            .filter((p): p is string => !!p),
+        });
+      }
+
+      // 2. Website changelog에서 상세 내용 가져오기
+      let websiteEntries: ChangelogEntry[] = [];
+      try {
+        websiteEntries =
+          await this.changelogCrawlerService.fetchAgGridChangelogApi();
+        this.logger.log(
+          `Fetched ${websiteEntries.length} versions from AG Grid changelog`,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Failed to fetch AG Grid changelog, using GitHub only: ${error}`,
+        );
+      }
+
+      // Website 데이터를 버전별로 매핑
+      const websiteMap = new Map<string, ChangelogEntry>();
+      for (const entry of websiteEntries) {
+        websiteMap.set(entry.version, entry);
+      }
+
+      // 3. 모든 버전 수집 (GitHub + Website)
+      const allVersions = new Set<string>([
+        ...githubMap.keys(),
+        ...websiteMap.keys(),
+      ]);
+
+      for (const version of allVersions) {
+        try {
+          const githubData = githubMap.get(version);
+          const websiteData = websiteMap.get(version);
+
+          // 버전 존재 여부 확인
+          const existingChanges = await this.versionChangeRepository.find({
+            where: { libraryId: library.id, version },
+          });
+
+          if (existingChanges.length > 0) {
+            if (force) {
+              await this.versionChangeRepository.delete({
+                libraryId: library.id,
+                version,
+              });
+              updated++;
+            } else {
+              skipped++;
+              continue;
+            }
+          }
+
+          // Website에 상세 내용이 있는 경우
+          if (websiteData && websiteData.changes.length > 0) {
+            for (const change of websiteData.changes) {
+              let titleKo: string | undefined;
+              let descriptionKo: string | undefined;
+
+              if (translate) {
+                try {
+                  const translation = await this.translateChangeItem(
+                    change.title,
+                    change.description,
+                  );
+                  titleKo = translation.titleKo;
+                  descriptionKo = translation.descriptionKo;
+                  translated++;
+                } catch {
+                  this.logger.warn(`Translation failed for ${version}`);
+                }
+              }
+
+              await this.versionChangeRepository.save({
+                libraryId: library.id,
+                libraryName: library.name,
+                version,
+                changeType: change.type as ChangeType,
+                category: this.detectCategory(change.title),
+                title: change.title,
+                description: change.description,
+                titleKo,
+                descriptionKo,
+                // GitHub에서 가져온 메타데이터
+                sourceUrl: githubData?.sourceUrl || library.changelogUrl,
+                prUrl: change.prNumber
+                  ? `${library.githubUrl}/pull/${change.prNumber}`
+                  : undefined,
+                issueUrl: change.ticketNumber
+                  ? `https://ag-grid.atlassian.net/browse/${change.ticketNumber}`
+                  : undefined,
+              });
+            }
+          } else if (githubData) {
+            // Website에 없으면 GitHub 데이터 사용 (기본 정보만)
+            const titleKo = translate ? `${version} 버전 릴리스` : undefined;
+
+            await this.versionChangeRepository.save({
+              libraryId: library.id,
+              libraryName: library.name,
+              version,
+              changeType: 'changed',
+              category: 'other',
+              title: `Release ${version}`,
+              description: `AG Grid ${version} released`,
+              titleKo,
+              descriptionKo: translate ? '릴리스됨' : undefined,
+              sourceUrl: githubData.sourceUrl,
+            });
+          }
+
+          synced++;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Unknown error';
+          errors.push(`${version}: ${message}`);
+        }
+      }
+
+      // 최신 버전 업데이트
+      const sortedVersions = Array.from(allVersions).sort((a, b) =>
+        this.compareVersionNumbers(b, a),
+      );
+      if (sortedVersions.length > 0) {
+        await this.libraryRepository.update(library.id, {
+          latestVersion: sortedVersions[0],
+        });
+      }
+
+      this.logger.log(
+        `Hybrid sync for ${library.name}: synced=${synced}, updated=${updated}, skipped=${skipped}, translated=${translated}`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      errors.push(message);
+      this.logger.error(`Hybrid sync failed for ${library.name}: ${message}`);
+    }
+
+    return {
+      synced,
+      skipped,
+      updated,
+      translated,
+      source: 'hybrid (github + website)',
+      errors,
+    };
   }
 
   /**

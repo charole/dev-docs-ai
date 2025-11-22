@@ -5,12 +5,15 @@ import * as cheerio from 'cheerio';
 export interface ChangelogEntry {
   version: string;
   date?: string;
+  sourceUrl?: string; // GitHub release URL
   changes: {
     type: 'breaking' | 'added' | 'fixed' | 'changed' | 'deprecated' | 'removed';
     title: string;
     description: string;
     category?: string;
     ticketNumber?: string;
+    prNumber?: string;
+    prUrl?: string;
   }[];
 }
 
@@ -146,38 +149,147 @@ export class ChangelogCrawlerService {
   }
 
   /**
-   * AG Grid API에서 직접 changelog 가져오기 (JSON)
-   * 웹페이지보다 안정적
+   * AG Grid changelog를 Puppeteer로 크롤링
+   * JIRA 기반 이슈 관리 시스템에서 데이터 추출
    */
   async fetchAgGridChangelogApi(): Promise<ChangelogEntry[]> {
-    this.logger.log('Fetching AG Grid changelog from API...');
+    this.logger.log('Fetching AG Grid changelog via Puppeteer...');
+
+    let browser: puppeteer.Browser | null = null;
 
     try {
-      // AG Grid는 changelog를 JSON으로도 제공할 수 있음
-      const response = await fetch(
-        'https://www.ag-grid.com/changelog/changelog.json',
+      browser = await puppeteer.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      });
+
+      const page = await browser.newPage();
+      await page.setUserAgent(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
       );
 
-      if (response.ok) {
-        const data = (await response.json()) as AgGridChangelogApiResponse;
-        return this.parseAgGridChangelogApi(data);
+      // AG Grid changelog 페이지 로드
+      await page.goto('https://www.ag-grid.com/changelog/', {
+        waitUntil: 'networkidle2',
+        timeout: 60000,
+      });
+
+      // 테이블이 로드될 때까지 대기
+      await page
+        .waitForSelector('table, [class*="changelog"], [class*="issue"]', {
+          timeout: 15000,
+        })
+        .catch(() => {
+          this.logger.warn(
+            'Changelog table selector not found, trying alternative parsing',
+          );
+        });
+
+      // 더 많은 데이터 로드를 위해 스크롤
+      await this.autoScroll(page);
+
+      // 페이지에서 데이터 추출
+      const entries = await page.evaluate(() => {
+        const results: {
+          version: string;
+          issueKey: string;
+          summary: string;
+          issueType: string;
+          moreInfo?: string;
+        }[] = [];
+
+        // AG Grid changelog는 테이블 또는 리스트 형태로 표시됨
+        // 여러 가지 선택자 시도
+        const rows = document.querySelectorAll(
+          'tr, [class*="changelog-item"], [class*="issue-row"], .ag-row',
+        );
+
+        rows.forEach((row) => {
+          const cells = row.querySelectorAll('td, [class*="cell"]');
+          if (cells.length >= 3) {
+            const issueKey = cells[0]?.textContent?.trim() || '';
+            const summary = cells[1]?.textContent?.trim() || '';
+            const version = cells[2]?.textContent?.trim() || '';
+            const issueType = cells[3]?.textContent?.trim() || 'changed';
+            const moreInfo = cells[4]?.textContent?.trim();
+
+            if (issueKey && summary && version) {
+              results.push({ version, issueKey, summary, issueType, moreInfo });
+            }
+          }
+        });
+
+        // 테이블이 아닌 경우 다른 구조 시도
+        if (results.length === 0) {
+          const items = document.querySelectorAll(
+            '[class*="changelog"], [class*="release"]',
+          );
+          items.forEach((item) => {
+            const versionEl = item.querySelector('[class*="version"], h2, h3');
+            const summaryEl = item.querySelector(
+              '[class*="summary"], [class*="description"], p',
+            );
+
+            if (versionEl && summaryEl) {
+              const versionMatch =
+                versionEl.textContent?.match(/v?(\d+\.\d+\.\d+)/);
+              if (versionMatch) {
+                results.push({
+                  version: versionMatch[1],
+                  issueKey: '',
+                  summary: summaryEl.textContent?.trim() || '',
+                  issueType: 'changed',
+                });
+              }
+            }
+          });
+        }
+
+        return results;
+      });
+
+      // 버전별로 그룹화
+      const versionMap = new Map<string, ChangelogEntry>();
+
+      for (const item of entries) {
+        // 버전 정규화 (v 제거)
+        const version = item.version.replace(/^v/, '');
+        if (!version.match(/^\d+\.\d+/)) continue;
+
+        if (!versionMap.has(version)) {
+          versionMap.set(version, { version, changes: [] });
+        }
+
+        const entry = versionMap.get(version)!;
+        entry.changes.push({
+          type: this.mapAgGridIssueType(item.issueType),
+          title: item.summary,
+          description: item.moreInfo || item.summary,
+          ticketNumber: item.issueKey || undefined,
+        });
       }
 
-      // JSON API가 없으면 HTML 크롤링으로 폴백
-      this.logger.warn(
-        'AG Grid changelog API not available, falling back to HTML crawling',
+      const result = Array.from(versionMap.values()).sort((a, b) =>
+        this.compareVersions(b.version, a.version),
       );
-      return this.crawlAgGridChangelog();
-    } catch {
-      this.logger.warn(
-        'Failed to fetch AG Grid changelog API, falling back to HTML crawling',
+
+      this.logger.log(
+        `Parsed ${result.length} versions from AG Grid changelog`,
       );
-      return this.crawlAgGridChangelog();
+      return result;
+    } catch (error) {
+      this.logger.error(`Failed to crawl AG Grid changelog: ${error}`);
+      // 빈 배열 반환 (GitHub 데이터만 사용하게 됨)
+      return [];
+    } finally {
+      if (browser) {
+        await browser.close();
+      }
     }
   }
 
   /**
-   * AG Grid changelog API 응답 파싱
+   * AG Grid changelog API 응답 파싱 (JSON용, 백업)
    */
   private parseAgGridChangelogApi(
     data: AgGridChangelogApiResponse,
