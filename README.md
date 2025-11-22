@@ -199,6 +199,15 @@ curl -X POST http://localhost:3000/assistant/chat \
 | POST   | `/assistant/chat`         | AI 채팅 (스트리밍) |
 | GET    | `/assistant/sessions/:id` | 세션 히스토리      |
 
+### GitHub Issues
+
+| Method | Endpoint                  | 설명                          |
+| ------ | ------------------------- | ----------------------------- |
+| POST   | `/issues/sync-all`        | 모든 라이브러리 이슈 동기화   |
+| POST   | `/issues/sync/:library`   | 특정 라이브러리 이슈 동기화   |
+| GET    | `/issues/search?q=...`    | 유사 이슈 검색                |
+| GET    | `/issues/stats`           | 이슈 통계                     |
+
 ## 🗄️ 데이터베이스 스키마
 
 ### libraries
@@ -278,6 +287,65 @@ ssu-portfolio/
 ├── docker-compose.yml
 └── turbo.json
 ```
+
+## 🐛 GitHub Issues 트래킹
+
+GitHub Issues를 벡터 DB에 저장하여 AI가 유사한 이슈를 찾아줍니다.
+
+### 자동 동기화
+
+**15일마다** 자동으로 GitHub Issues를 수집합니다 (매월 1일, 16일 새벽 3시).
+
+- 반응(reactions)이 1개 이상인 이슈만 수집
+- Chroma 벡터 DB에 임베딩하여 저장
+- PostgreSQL에는 저장하지 않음 (벡터 DB만 사용)
+
+### 수동 동기화
+
+```bash
+# 모든 라이브러리의 Issues 동기화
+curl -X POST "http://localhost:3000/issues/sync-all"
+
+# 특정 라이브러리만 동기화
+curl -X POST "http://localhost:3000/issues/sync/ag-grid"
+
+# 최소 반응 수 설정 (기본값: 1)
+curl -X POST "http://localhost:3000/issues/sync-all?minReactions=5"
+```
+
+### 유사 이슈 검색
+
+```bash
+# 에러 메시지로 유사 이슈 검색
+curl "http://localhost:3000/issues/search?q=serverSideRowModel%20error&library=ag-grid"
+
+# 결과 예시
+{
+  "query": "serverSideRowModel error",
+  "results": [
+    {
+      "issueNumber": 12345,
+      "title": "Cannot read property 'x' of undefined when using serverSideRowModel",
+      "url": "https://github.com/ag-grid/ag-grid/issues/12345",
+      "library": "AG Grid",
+      "state": "closed",
+      "labels": ["bug", "server-side"],
+      "reactions": 15,
+      "similarity": 0.87
+    }
+  ]
+}
+```
+
+### 옵션
+
+| 파라미터       | 설명                            | 기본값 |
+| -------------- | ------------------------------- | ------ |
+| `minReactions` | 최소 반응 수 (인기 이슈 필터링) | 1      |
+| `maxPages`     | 최대 페이지 수 (페이지당 100건) | 10     |
+| `library`      | 특정 라이브러리 필터            | 전체   |
+| `state`        | `open`, `closed`, `all`         | all    |
+| `topK`         | 검색 결과 개수                  | 5      |
 
 ## 💡 Changelog 소스 설정
 

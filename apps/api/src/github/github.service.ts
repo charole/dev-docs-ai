@@ -12,6 +12,25 @@ export interface GitHubRelease {
   draft: boolean;
 }
 
+export interface GitHubIssue {
+  id: number;
+  number: number;
+  title: string;
+  body: string | null;
+  state: 'open' | 'closed';
+  html_url: string;
+  created_at: string;
+  updated_at: string;
+  labels: { name: string; color: string }[];
+  reactions: {
+    total_count: number;
+    '+1': number;
+    '-1': number;
+  };
+  comments: number;
+  user: { login: string };
+}
+
 export interface ParsedRelease {
   version: string;
   name: string;
@@ -271,5 +290,130 @@ export class GitHubService {
     return releases
       .filter((r) => !r.draft && (includePrerelease || !r.prerelease))
       .map((r) => this.parseRelease(r));
+  }
+
+  /**
+   * GitHub Issues 가져오기
+   */
+  async fetchIssues(
+    owner: string,
+    repo: string,
+    options: {
+      state?: 'open' | 'closed' | 'all';
+      perPage?: number;
+      page?: number;
+      sort?: 'created' | 'updated' | 'comments';
+      direction?: 'asc' | 'desc';
+      since?: string; // ISO 8601 date
+    } = {},
+  ): Promise<GitHubIssue[]> {
+    const {
+      state = 'all',
+      perPage = 100,
+      page = 1,
+      sort = 'updated',
+      direction = 'desc',
+      since,
+    } = options;
+
+    let url = `${this.apiBase}/repos/${owner}/${repo}/issues?state=${state}&per_page=${perPage}&page=${page}&sort=${sort}&direction=${direction}`;
+    if (since) {
+      url += `&since=${since}`;
+    }
+
+    this.logger.log(`Fetching issues from ${owner}/${repo} (page ${page})`);
+
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github.v3+json',
+      'User-Agent': 'DevDocs-AI',
+    };
+
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    const response = await fetch(url, { headers });
+
+    if (!response.ok) {
+      if (response.status === 404) {
+        this.logger.warn(`Repository not found: ${owner}/${repo}`);
+        return [];
+      }
+      if (response.status === 403) {
+        const remaining = response.headers.get('x-ratelimit-remaining');
+        this.logger.error(`Rate limit exceeded. Remaining: ${remaining}`);
+      }
+      throw new Error(`GitHub API error: ${response.status}`);
+    }
+
+    const issues: GitHubIssue[] = await response.json();
+
+    // PR 제외 (GitHub API는 PR도 issue로 반환)
+    return issues.filter((issue) => !('pull_request' in issue));
+  }
+
+  /**
+   * 모든 Issues 가져오기 (페이지네이션)
+   */
+  async fetchAllIssues(
+    owner: string,
+    repo: string,
+    options: {
+      state?: 'open' | 'closed' | 'all';
+      maxPages?: number;
+      since?: string;
+      minReactions?: number;
+    } = {},
+  ): Promise<GitHubIssue[]> {
+    const { state = 'all', maxPages = 10, since, minReactions = 0 } = options;
+    const allIssues: GitHubIssue[] = [];
+    let page = 1;
+
+    while (maxPages === 0 || page <= maxPages) {
+      const issues = await this.fetchIssues(owner, repo, {
+        state,
+        perPage: 100,
+        page,
+        sort: 'updated',
+        since,
+      });
+
+      if (issues.length === 0) break;
+
+      // 최소 반응 수 필터링
+      const filtered =
+        minReactions > 0
+          ? issues.filter((i) => i.reactions.total_count >= minReactions)
+          : issues;
+
+      allIssues.push(...filtered);
+      page++;
+
+      // Rate limit 방지
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    this.logger.log(`Fetched ${allIssues.length} issues from ${owner}/${repo}`);
+    return allIssues;
+  }
+
+  /**
+   * GitHub URL로 Issues 가져오기
+   */
+  async fetchIssuesFromUrl(
+    githubUrl: string,
+    options: {
+      state?: 'open' | 'closed' | 'all';
+      maxPages?: number;
+      since?: string;
+      minReactions?: number;
+    } = {},
+  ): Promise<GitHubIssue[]> {
+    const parsed = this.parseGitHubUrl(githubUrl);
+    if (!parsed) {
+      throw new Error(`Invalid GitHub URL: ${githubUrl}`);
+    }
+
+    return this.fetchAllIssues(parsed.owner, parsed.repo, options);
   }
 }
