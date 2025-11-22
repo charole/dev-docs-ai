@@ -508,17 +508,16 @@ export class ChangelogCrawlerService {
 }
 
 // AG Grid API 응답 타입
-interface AgGridChangelogApiResponse
-  extends Array<{
-    fixVersion?: string;
-    version?: string;
-    issueType?: string;
-    type?: string;
-    summary?: string;
-    title?: string;
-    description?: string;
-    module?: string;
-    category?: string;
-    key?: string;
-    ticketNumber?: string;
-  }> {}
+type AgGridChangelogApiResponse = {
+  fixVersion?: string;
+  version?: string;
+  issueType?: string;
+  type?: string;
+  summary?: string;
+  title?: string;
+  description?: string;
+  module?: string;
+  category?: string;
+  key?: string;
+  ticketNumber?: string;
+}[];
