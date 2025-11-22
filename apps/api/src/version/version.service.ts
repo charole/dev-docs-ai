@@ -810,7 +810,9 @@ JSON 형식으로 응답해주세요:
               libraryName: library.name,
               version: entry.version,
               changeType: this.mapChangeType(change.type),
-              category: change.category || this.detectCategory(change.title),
+              category:
+                this.mapCategory(change.category) ||
+                this.detectCategory(change.title),
               title: change.title,
               description: change.description,
               titleKo,
@@ -896,6 +898,53 @@ JSON 형식으로 응답해주세요:
       removed: 'removed',
     };
     return mapping[type] || 'changed';
+  }
+
+  /**
+   * 문자열 카테고리를 ChangeCategory로 매핑
+   */
+  private mapCategory(category?: string): ChangeCategory | undefined {
+    if (!category) return undefined;
+
+    const validCategories: ChangeCategory[] = [
+      'api',
+      'behavior',
+      'styling',
+      'performance',
+      'dependency',
+      'configuration',
+      'other',
+    ];
+
+    const lower = category.toLowerCase();
+
+    // 직접 매칭
+    if (validCategories.includes(lower as ChangeCategory)) {
+      return lower as ChangeCategory;
+    }
+
+    // 유사 매핑
+    if (
+      lower.includes('api') ||
+      lower.includes('method') ||
+      lower.includes('function')
+    ) {
+      return 'api';
+    }
+    if (lower.includes('style') || lower.includes('css')) {
+      return 'styling';
+    }
+    if (lower.includes('perf') || lower.includes('speed')) {
+      return 'performance';
+    }
+    if (lower.includes('dep') || lower.includes('package')) {
+      return 'dependency';
+    }
+    if (lower.includes('config') || lower.includes('option')) {
+      return 'configuration';
+    }
+
+    return undefined;
   }
 
   /**
