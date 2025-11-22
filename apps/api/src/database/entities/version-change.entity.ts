@@ -38,7 +38,7 @@ export class VersionChange {
   @Index()
   libraryId: string;
 
-  @Column({ nullable: true })
+  @Column()
   @Index()
   libraryName: string;
 
