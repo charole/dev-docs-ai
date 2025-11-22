@@ -247,10 +247,10 @@ export function ChatInterface({
   }) => (
     <button
       onClick={() => setInput(prompt)}
-      className="flex items-center gap-3 p-3 rounded-lg bg-card border border-border hover:border-primary/50 transition-colors text-left"
+      className="flex items-center gap-4 p-4 rounded-xl bg-card border border-border hover:border-primary/50 transition-all text-left"
     >
-      <div className="p-1.5 rounded-md bg-primary/10 text-primary">
-        <Icon size={16} />
+      <div className="p-2 rounded-lg bg-primary/10 text-primary">
+        <Icon size={18} />
       </div>
       <span className="text-sm text-secondary">{label}</span>
     </button>
@@ -268,37 +268,37 @@ export function ChatInterface({
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:relative inset-y-0 left-0 z-50 w-64 border-r border-border bg-background flex flex-col transform transition-transform lg:transform-none ${
+        className={`fixed lg:relative inset-y-0 left-0 z-50 w-72 border-r border-border bg-background flex flex-col transform transition-transform lg:transform-none ${
           showSidebar ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="p-3 border-b border-border">
+        <div className="p-4 border-b border-border">
           <button
             onClick={startNewChat}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-border hover:bg-card transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium rounded-xl border border-border hover:bg-card transition-colors"
           >
-            <Plus size={16} />새 대화
+            <Plus size={18} />새 대화
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2">
-          <div className="text-xs font-medium text-secondary px-2 py-2">
+        <div className="flex-1 overflow-y-auto p-3">
+          <div className="text-xs font-medium text-secondary px-3 py-2">
             최근 대화
           </div>
-          <div className="text-sm text-secondary text-center py-6">
+          <div className="text-sm text-secondary text-center py-8">
             대화 기록이 없습니다
           </div>
         </div>
 
-        <div className="p-3 border-t border-border">
+        <div className="p-4 border-t border-border">
           <button
             onClick={() => {
               setShowSettings(true);
               setShowSidebar(false);
             }}
-            className="w-full flex items-center justify-start gap-2 px-3 py-2 text-sm rounded-lg hover:bg-card transition-colors"
+            className="w-full flex items-center justify-start gap-3 px-4 py-3 text-sm rounded-xl hover:bg-card transition-colors"
           >
-            <Settings size={16} />
+            <Settings size={18} />
             설정
           </button>
         </div>
@@ -307,30 +307,30 @@ export function ChatInterface({
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col min-w-0">
         {/* Header */}
-        <header className="h-12 border-b border-border flex items-center justify-between px-3 gap-2 shrink-0">
-          <div className="flex items-center gap-2">
+        <header className="h-14 border-b border-border flex items-center justify-between px-4 gap-3 shrink-0">
+          <div className="flex items-center gap-3">
             <button
               onClick={() => setShowSidebar(true)}
-              className="lg:hidden p-1.5 rounded-md hover:bg-card"
+              className="lg:hidden p-2 rounded-lg hover:bg-card transition-colors"
             >
-              <Menu size={18} />
+              <Menu size={20} />
             </button>
-            <h1 className="text-sm font-semibold">DevDocs AI</h1>
+            <h1 className="text-base font-semibold">DevDocs AI</h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <div className="relative">
               <select
                 value={selectedFramework}
                 onChange={(e) => setSelectedFramework(e.target.value)}
-                className="appearance-none bg-card border border-border rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="appearance-none bg-card border border-border rounded-lg px-3 py-2 pr-8 text-sm cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
                 <option value="react">React</option>
                 <option value="vue">Vue</option>
                 <option value="angular">Angular</option>
                 <option value="vanilla">Vanilla</option>
               </select>
-              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none text-secondary" />
+              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-secondary" />
             </div>
 
             <div className="relative hidden sm:block">
@@ -339,7 +339,7 @@ export function ChatInterface({
                 onChange={(e) =>
                   setSelectedLibrary(e.target.value || undefined)
                 }
-                className="appearance-none bg-card border border-border rounded-md px-2 py-1 pr-7 text-xs cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="appearance-none bg-card border border-border rounded-lg px-3 py-2 pr-8 text-sm cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
                 <option value="">모든 라이브러리</option>
                 {libraries.map((lib) => (
@@ -348,7 +348,7 @@ export function ChatInterface({
                   </option>
                 ))}
               </select>
-              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 pointer-events-none text-secondary" />
+              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-secondary" />
             </div>
           </div>
         </header>
@@ -356,22 +356,22 @@ export function ChatInterface({
         {/* Messages Area */}
         <div className="flex-1 overflow-y-auto">
           {messages.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center p-4">
-              <div className="max-w-md w-full space-y-6">
-                <div className="text-center space-y-3">
-                  <div className="inline-flex p-3 rounded-xl bg-primary/10">
-                    <Sparkles className="w-8 h-8 text-primary" />
+            <div className="h-full flex flex-col items-center justify-center p-6">
+              <div className="max-w-lg w-full space-y-8">
+                <div className="text-center space-y-4">
+                  <div className="inline-flex p-4 rounded-2xl bg-primary/10">
+                    <Sparkles className="w-10 h-10 text-primary" />
                   </div>
-                  <h2 className="text-xl font-semibold">
+                  <h2 className="text-2xl font-semibold">
                     무엇을 도와드릴까요?
                   </h2>
-                  <p className="text-sm text-secondary">
+                  <p className="text-secondary">
                     라이브러리 사용법, 코드 리뷰, 마이그레이션 가이드 등을
                     물어보세요.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <QuickAction
                     icon={Code2}
                     label="코드 리뷰"
@@ -396,25 +396,25 @@ export function ChatInterface({
               </div>
             </div>
           ) : (
-            <div className="max-w-3xl mx-auto py-4 px-4 space-y-4">
+            <div className="max-w-3xl mx-auto py-6 px-6 space-y-6">
               {messages.map((message) => (
                 <div
                   key={message.id}
-                  className={`flex gap-3 ${
+                  className={`flex gap-4 ${
                     message.role === 'user' ? 'flex-row-reverse' : ''
                   }`}
                 >
                   <div
-                    className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                       message.role === 'user'
                         ? 'bg-primary text-white'
                         : 'bg-accent-purple text-white'
                     }`}
                   >
                     {message.role === 'user' ? (
-                      <span className="text-xs font-medium">U</span>
+                      <span className="text-sm font-semibold">U</span>
                     ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <Sparkles className="w-4 h-4" />
                     )}
                   </div>
 
@@ -426,12 +426,12 @@ export function ChatInterface({
                     <div
                       className={`inline-block text-left max-w-full ${
                         message.role === 'user'
-                          ? 'bg-primary text-white rounded-xl rounded-tr-sm px-3 py-2'
+                          ? 'bg-primary text-white rounded-2xl rounded-tr-md px-4 py-3'
                           : ''
                       }`}
                     >
                       {message.role === 'user' ? (
-                        <p className="text-sm whitespace-pre-wrap wrap-break-word">
+                        <p className="text-sm whitespace-pre-wrap wrap-break-word leading-relaxed">
                           {message.content}
                         </p>
                       ) : (
@@ -441,7 +441,7 @@ export function ChatInterface({
                             rehypePlugins={[rehypeHighlight]}
                             components={{
                               pre: ({ children }) => (
-                                <pre className="bg-card border border-border rounded-lg p-3 overflow-x-auto">
+                                <pre className="bg-card border border-border rounded-xl p-4 overflow-x-auto my-3">
                                   {children}
                                 </pre>
                               ),
@@ -449,7 +449,7 @@ export function ChatInterface({
                                 const isInline = !className;
                                 return isInline ? (
                                   <code
-                                    className="bg-card px-1 py-0.5 rounded text-sm"
+                                    className="bg-card px-1.5 py-0.5 rounded text-sm"
                                     {...props}
                                   >
                                     {children}
@@ -465,7 +465,7 @@ export function ChatInterface({
                             {message.content}
                           </ReactMarkdown>
                           {message.isStreaming && (
-                            <span className="inline-block w-1.5 h-4 bg-primary ml-0.5 animate-pulse" />
+                            <span className="inline-block w-2 h-5 bg-primary ml-1 animate-pulse rounded-sm" />
                           )}
                         </div>
                       )}
@@ -476,7 +476,7 @@ export function ChatInterface({
                       message.sources &&
                       message.sources.length > 0 &&
                       !message.isStreaming && (
-                        <div className="flex flex-wrap gap-1.5 mt-2">
+                        <div className="flex flex-wrap gap-2 mt-3">
                           <span className="text-xs text-secondary">참고:</span>
                           {message.sources.slice(0, 3).map((source, idx) => (
                             <a
@@ -484,12 +484,12 @@ export function ChatInterface({
                               href={source.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-xs bg-card border border-border rounded-full px-2 py-0.5 hover:border-primary/50 transition-colors"
+                              className="inline-flex items-center gap-1.5 text-xs bg-card border border-border rounded-lg px-3 py-1.5 hover:border-primary/50 transition-colors"
                             >
                               {source.title.length > 20
                                 ? `${source.title.substring(0, 20)}...`
                                 : source.title}
-                              <ExternalLink className="w-2.5 h-2.5" />
+                              <ExternalLink className="w-3 h-3" />
                             </a>
                           ))}
                         </div>
@@ -503,7 +503,7 @@ export function ChatInterface({
         </div>
 
         {/* Input Area */}
-        <div className="border-t border-border p-3 shrink-0">
+        <div className="border-t border-border p-4 shrink-0">
           <form onSubmit={handleSubmit} className="max-w-3xl mx-auto">
             <div className="relative">
               <textarea
@@ -513,22 +513,22 @@ export function ChatInterface({
                 onKeyDown={handleKeyDown}
                 placeholder="질문을 입력하세요..."
                 rows={1}
-                className="w-full resize-none bg-card border border-border rounded-lg px-3 py-2.5 pr-10 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all"
-                style={{ minHeight: '44px', maxHeight: '120px' }}
+                className="w-full resize-none bg-card border border-border rounded-xl px-4 py-3 pr-12 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all"
+                style={{ minHeight: '52px', maxHeight: '150px' }}
               />
               <button
                 type="submit"
                 disabled={!input.trim() || isLoading}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md bg-primary text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-primary text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
               >
                 {isLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-5 h-5 animate-spin" />
                 ) : (
-                  <Send className="w-4 h-4" />
+                  <Send className="w-5 h-5" />
                 )}
               </button>
             </div>
-            <p className="text-xs text-secondary text-center mt-2">
+            <p className="text-xs text-secondary text-center mt-3">
               Shift+Enter로 줄바꿈
             </p>
           </form>
@@ -537,27 +537,27 @@ export function ChatInterface({
 
       {/* Settings Modal */}
       {showSettings && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-card border border-border rounded-xl p-5 w-full max-w-sm">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold">설정</h3>
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-6">
+          <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-md">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-lg font-semibold">설정</h3>
               <button
                 onClick={() => setShowSettings(false)}
-                className="p-1.5 hover:bg-background rounded-md transition-colors"
+                className="p-2 hover:bg-background rounded-lg transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-5">
               <div>
-                <label className="block text-sm font-medium mb-1.5">
+                <label className="block text-sm font-medium mb-2">
                   기본 프레임워크
                 </label>
                 <select
                   value={selectedFramework}
                   onChange={(e) => setSelectedFramework(e.target.value)}
-                  className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
                   <option value="react">React</option>
                   <option value="vue">Vue</option>
@@ -567,7 +567,7 @@ export function ChatInterface({
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-1.5">
+                <label className="block text-sm font-medium mb-2">
                   라이브러리 필터
                 </label>
                 <select
@@ -575,7 +575,7 @@ export function ChatInterface({
                   onChange={(e) =>
                     setSelectedLibrary(e.target.value || undefined)
                   }
-                  className="w-full bg-background border border-border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
                 >
                   <option value="">모든 라이브러리</option>
                   {libraries.map((lib) => (
@@ -587,10 +587,10 @@ export function ChatInterface({
               </div>
             </div>
 
-            <div className="mt-5 flex justify-end">
+            <div className="mt-6 flex justify-end">
               <button
                 onClick={() => setShowSettings(false)}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-primary text-white hover:opacity-90 transition-opacity"
+                className="px-6 py-3 text-sm font-semibold rounded-xl bg-primary text-white hover:opacity-90 transition-opacity"
               >
                 저장
               </button>
