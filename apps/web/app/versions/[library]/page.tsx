@@ -37,16 +37,25 @@ interface LibraryInfo {
   githubUrl?: string;
 }
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+
+async function getLibraries(): Promise<LibraryInfo[]> {
+  try {
+    const res = await fetch(`${API_URL}/crawler/libraries`, {
+      cache: 'force-cache',
+    });
+    if (!res.ok) return [];
+    return res.json();
+  } catch {
+    return [];
+  }
+}
+
 async function getLibraryInfo(
   libraryName: string,
 ): Promise<LibraryInfo | null> {
   try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/crawler/libraries`,
-      { next: { revalidate: 300 } },
-    );
-    if (!res.ok) return null;
-    const libraries = await res.json();
+    const libraries = await getLibraries();
     return (
       libraries.find((lib: LibraryInfo) => lib.name === libraryName) || null
     );
@@ -59,15 +68,22 @@ async function getVersionChanges(
   libraryName: string,
 ): Promise<VersionChange[]> {
   try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/version/${libraryName}/changes`,
-      { next: { revalidate: 300 } },
-    );
+    const res = await fetch(`${API_URL}/version/${libraryName}/changes`, {
+      cache: 'force-cache',
+    });
     if (!res.ok) return [];
     return res.json();
   } catch {
     return [];
   }
+}
+
+// 빌드 시점에 모든 라이브러리 페이지 생성
+export async function generateStaticParams() {
+  const libraries = await getLibraries();
+  return libraries.map((lib) => ({
+    library: lib.name,
+  }));
 }
 
 function getCategoryIcon(changeType: VersionChange['changeType']) {
@@ -384,4 +400,6 @@ export async function generateMetadata({
   };
 }
 
-export const revalidate = 300;
+// 완전한 SSG (ISR 없음)
+export const dynamic = 'force-static';
+export const revalidate = false;
