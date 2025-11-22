@@ -10,6 +10,10 @@ import {
   ExternalLink,
   Shield,
 } from 'lucide-react';
+import {
+  decodeVersionFromUrl,
+  encodeVersionForUrl,
+} from '../../../../lib/version-utils';
 
 interface VersionChange {
   id: string;
@@ -82,7 +86,8 @@ export async function generateStaticParams() {
     for (const version of lib.versions) {
       params.push({
         library: lib.libraryName,
-        version: version,
+        // URL에서 슬래시를 ~로 인코딩하여 경로 충돌 방지
+        version: encodeVersionForUrl(version),
       });
     }
   }
@@ -134,7 +139,9 @@ export default async function VersionDetailPage({
 }: {
   params: Promise<{ library: string; version: string }>;
 }) {
-  const { library, version } = await params;
+  const { library, version: encodedVersion } = await params;
+  // URL에서 인코딩된 버전을 디코딩 (~ -> /)
+  const version = decodeVersionFromUrl(encodedVersion);
   const detail = await getVersionDetail(library, version);
 
   if (!detail) {
@@ -335,7 +342,8 @@ export async function generateMetadata({
 }: {
   params: Promise<{ library: string; version: string }>;
 }) {
-  const { library, version } = await params;
+  const { library, version: encodedVersion } = await params;
+  const version = decodeVersionFromUrl(encodedVersion);
   const detail = await getVersionDetail(library, version);
 
   if (!detail) {

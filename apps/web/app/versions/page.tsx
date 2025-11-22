@@ -152,7 +152,7 @@ export default async function VersionsPage() {
         <div className="p-6 rounded-xl bg-card border border-border">
           <h3 className="font-semibold text-lg mb-4 flex items-center gap-3">
             <RefreshCw className="w-5 h-5 text-primary" />
-            자동 동기화
+            정적 페이지 생성(SSG)
           </h3>
           <ul className="text-secondary space-y-2">
             <li className="flex items-start gap-2">
@@ -162,10 +162,6 @@ export default async function VersionsPage() {
             <li className="flex items-start gap-2">
               <span className="text-primary">•</span>
               Breaking Changes, 신규 기능, 버그 수정 자동 분류
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="text-primary">•</span>
-              5분마다 캐시 갱신 (ISR)
             </li>
           </ul>
         </div>

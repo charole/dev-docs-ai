@@ -10,6 +10,7 @@ import {
   ExternalLink,
   GitBranch,
 } from 'lucide-react';
+import { encodeVersionForUrl } from '../../../lib/version-utils';
 
 interface VersionChange {
   id: string;
@@ -279,7 +280,7 @@ export default async function LibraryVersionPage({
                   {/* Version header */}
                   <div className="flex items-center gap-3 mb-4 flex-wrap">
                     <Link
-                      href={`/versions/${library}/${version}`}
+                      href={`/versions/${library}/${encodeVersionForUrl(version)}`}
                       className="text-xl font-bold font-mono hover:text-primary transition-colors"
                     >
                       v{version}
@@ -304,7 +305,7 @@ export default async function LibraryVersionPage({
                       {versionChanges.length}개 변경
                     </span>
                     <Link
-                      href={`/versions/${library}/${version}`}
+                      href={`/versions/${library}/${encodeVersionForUrl(version)}`}
                       className="text-sm text-primary hover:underline ml-auto font-medium"
                     >
                       상세 보기 →

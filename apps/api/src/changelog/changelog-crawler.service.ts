@@ -324,68 +324,196 @@ export class ChangelogCrawlerService {
   }
 
   /**
-   * Highcharts Changelog 크롤링
+   * Highcharts Changelog 크롤링 (Puppeteer 사용)
+   * https://www.highcharts.com/changelog/
    */
-  async crawlHighchartsChangelog(): Promise<ChangelogEntry[]> {
-    this.logger.log('Crawling Highcharts changelog...');
+  async crawlHighchartsChangelog(
+    options: { maxVersions?: number } = {},
+  ): Promise<ChangelogEntry[]> {
+    const { maxVersions = 0 } = options;
+    this.logger.log('Crawling Highcharts changelog with Puppeteer...');
+
+    let browser: puppeteer.Browser | null = null;
 
     try {
-      // Highcharts changelog URL
-      const response = await fetch('https://api.highcharts.com/changelog/');
+      browser = await puppeteer.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      });
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+      const page = await browser.newPage();
+      await page.setUserAgent(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+      );
+
+      // Highcharts changelog 페이지 로드
+      await page.goto('https://www.highcharts.com/changelog/', {
+        waitUntil: 'networkidle2',
+        timeout: 60000,
+      });
+
+      // 페이지가 완전히 로드될 때까지 대기
+      await page.waitForSelector('body', { timeout: 10000 });
+
+      // 더 많은 콘텐츠 로드를 위해 스크롤
+      await this.autoScroll(page);
+
+      const content = await page.content();
+      const entries = this.parseHighchartsChangelog(content);
+
+      this.logger.log(
+        `Parsed ${entries.length} versions from Highcharts changelog`,
+      );
+
+      if (maxVersions > 0) {
+        return entries.slice(0, maxVersions);
       }
 
-      const html = await response.text();
-      return this.parseHighchartsChangelog(html);
+      return entries;
     } catch (error) {
       this.logger.error(`Failed to crawl Highcharts changelog: ${error}`);
       return [];
+    } finally {
+      if (browser) {
+        await browser.close();
+      }
     }
   }
 
   /**
-   * Highcharts changelog 파싱
+   * Highcharts changelog HTML 파싱
    */
   private parseHighchartsChangelog(html: string): ChangelogEntry[] {
     const $ = cheerio.load(html);
     const entries: ChangelogEntry[] = [];
+    const versionMap = new Map<string, ChangelogEntry>();
 
-    // Highcharts changelog 구조에 맞게 파싱
-    $('h2, h3, [class*="version"]').each((_, element) => {
-      const $el = $(element);
-      const text = $el.text().trim();
-      const versionMatch = text.match(/v?(\d+\.\d+\.\d+)/);
+    // Highcharts changelog는 여러 구조를 가질 수 있음
+    // 1. 버전별 섹션 구조
+    // 2. 테이블 구조
+    // 3. 리스트 구조
 
-      if (versionMatch) {
-        const version = versionMatch[1];
-        const changes: ChangelogEntry['changes'] = [];
+    // 방법 1: h2/h3 태그로 버전 찾기
+    $('h2, h3, h4, [class*="version"], [class*="release"]').each(
+      (_, element) => {
+        const $el = $(element);
+        const text = $el.text().trim();
+        const versionMatch = text.match(/v?(\d+\.\d+\.\d+)/);
 
-        let $next = $el.next();
-        while ($next.length && !$next.text().match(/v?\d+\.\d+\.\d+/)) {
-          if ($next.is('ul, ol')) {
-            $next.find('li').each((_, li) => {
-              const liText = $(li).text().trim();
-              if (liText.length > 5) {
-                changes.push({
-                  type: this.detectChangeType(liText),
-                  title: liText.substring(0, 200),
-                  description: liText,
-                });
-              }
-            });
+        if (versionMatch) {
+          const version = versionMatch[1];
+          const changes: ChangelogEntry['changes'] = [];
+
+          // 날짜 추출 시도
+          const dateMatch = text.match(
+            /\(([^)]+)\)|\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2}\s+\w+\s+\d{4})\b/,
+          );
+          const date = dateMatch
+            ? dateMatch[1] || dateMatch[2] || dateMatch[3]
+            : undefined;
+
+          // 다음 형제 요소에서 변경사항 추출
+          let $next = $el.next();
+          let depth = 0;
+          const maxDepth = 20; // 무한 루프 방지
+
+          while (
+            $next.length &&
+            depth < maxDepth &&
+            !$next.text().match(/^v?\d+\.\d+\.\d+/)
+          ) {
+            depth++;
+
+            // ul/ol 리스트 처리
+            if ($next.is('ul, ol')) {
+              $next.find('li').each((_, li) => {
+                const liText = $(li).text().trim();
+                if (liText.length > 5) {
+                  // 카테고리 추출 (Highcharts 스타일)
+                  const categoryMatch = liText.match(
+                    /^\[([^\]]+)\]|^(Highcharts|Highstock|Highmaps|Gantt)/i,
+                  );
+                  const category = categoryMatch
+                    ? categoryMatch[1] || categoryMatch[2]
+                    : undefined;
+
+                  // 이슈 번호 추출
+                  const issueMatch = liText.match(/#(\d+)/);
+                  const ticketNumber = issueMatch ? issueMatch[1] : undefined;
+
+                  changes.push({
+                    type: this.detectChangeType(liText),
+                    title: liText.substring(0, 200),
+                    description: liText,
+                    category,
+                    ticketNumber,
+                  });
+                }
+              });
+            } else if ($next.is('p') && $next.text().trim().length > 10) {
+              // 단락 텍스트 처리
+              const pText = $next.text().trim();
+              changes.push({
+                type: this.detectChangeType(pText),
+                title: pText.substring(0, 200),
+                description: pText,
+              });
+            }
+
+            $next = $next.next();
           }
-          $next = $next.next();
-        }
 
-        if (changes.length > 0) {
-          entries.push({ version, changes });
+          if (changes.length > 0) {
+            if (versionMap.has(version)) {
+              // 기존 버전에 변경사항 추가
+              const existing = versionMap.get(version)!;
+              existing.changes.push(...changes);
+            } else {
+              versionMap.set(version, {
+                version,
+                date,
+                sourceUrl: `https://www.highcharts.com/changelog/#${version}`,
+                changes,
+              });
+            }
+          }
+        }
+      },
+    );
+
+    // 방법 2: 테이블 기반 changelog 파싱
+    $('table tbody tr, [class*="changelog-item"]').each((_, row) => {
+      const $row = $(row);
+      const cells = $row.find('td');
+
+      if (cells.length >= 2) {
+        const versionCell = cells.eq(0).text().trim();
+        const descCell = cells.eq(1).text().trim();
+        const typeCell = cells.length > 2 ? cells.eq(2).text().trim() : '';
+
+        const versionMatch = versionCell.match(/v?(\d+\.\d+\.\d+)/);
+        if (versionMatch && descCell) {
+          const version = versionMatch[1];
+
+          if (!versionMap.has(version)) {
+            versionMap.set(version, { version, changes: [] });
+          }
+
+          versionMap.get(version)!.changes.push({
+            type: this.detectChangeType(typeCell || descCell),
+            title: descCell.substring(0, 200),
+            description: descCell,
+          });
         }
       }
     });
 
-    return entries;
+    // Map을 배열로 변환하고 버전순 정렬
+    const result = Array.from(versionMap.values()).sort((a, b) =>
+      this.compareVersions(b.version, a.version),
+    );
+
+    return result;
   }
 
   /**

@@ -367,9 +367,33 @@ JSON 형식으로 응답해주세요:
         if (library.name === 'ag-grid') {
           return this.syncHybrid(library, options);
         }
+        // Highcharts는 전용 웹사이트 크롤링
+        if (library.name === 'highcharts') {
+          return this.syncHighchartsFromWebsite(library, options);
+        }
         return this.syncFromWebsite(library, options);
       case 'github':
       default:
+        // Highcharts는 GitHub + 웹사이트 크롤링 병행
+        if (library.name === 'highcharts') {
+          const githubResult = await this.syncFromGitHub(
+            libraryIdOrName,
+            options,
+          );
+          // GitHub 동기화 후 웹사이트에서 추가 데이터 수집
+          const websiteResult = await this.syncHighchartsFromWebsite(
+            library,
+            options,
+          );
+          return {
+            synced: githubResult.synced + websiteResult.synced,
+            skipped: githubResult.skipped + websiteResult.skipped,
+            updated: githubResult.updated + websiteResult.updated,
+            translated: githubResult.translated + websiteResult.translated,
+            source: 'github+website',
+            errors: websiteResult.errors,
+          };
+        }
         return {
           ...(await this.syncFromGitHub(libraryIdOrName, options)),
           source: 'github',
@@ -707,6 +731,154 @@ JSON 형식으로 응답해주세요:
     }
 
     return { synced, skipped, updated, translated, source: 'website', errors };
+  }
+
+  /**
+   * Highcharts 전용 웹사이트 크롤링 동기화
+   * https://www.highcharts.com/changelog/
+   */
+  private async syncHighchartsFromWebsite(
+    library: Library,
+    options: { force?: boolean; translate?: boolean } = {},
+  ): Promise<{
+    synced: number;
+    skipped: number;
+    updated: number;
+    translated: number;
+    source: string;
+    errors: string[];
+  }> {
+    const { force = false, translate = false } = options;
+    let synced = 0;
+    let skipped = 0;
+    let updated = 0;
+    let translated = 0;
+    const errors: string[] = [];
+
+    this.logger.log(`Starting Highcharts changelog sync from website`);
+
+    try {
+      const entries =
+        await this.changelogCrawlerService.crawlHighchartsChangelog();
+      this.logger.log(
+        `Fetched ${entries.length} versions from Highcharts changelog`,
+      );
+
+      for (const entry of entries) {
+        try {
+          // 버전 존재 여부 확인
+          const existingChanges = await this.versionChangeRepository.find({
+            where: { libraryId: library.id, version: entry.version },
+          });
+
+          if (existingChanges.length > 0) {
+            if (force) {
+              await this.versionChangeRepository.delete({
+                libraryId: library.id,
+                version: entry.version,
+              });
+              updated++;
+            } else {
+              skipped++;
+              continue;
+            }
+          }
+
+          // 변경사항 저장
+          for (const change of entry.changes) {
+            let titleKo: string | undefined;
+            let descriptionKo: string | undefined;
+
+            if (translate) {
+              try {
+                const translation = await this.translateChangeItem(
+                  change.title,
+                  change.description,
+                );
+                titleKo = translation.titleKo;
+                descriptionKo = translation.descriptionKo;
+                translated++;
+              } catch {
+                this.logger.warn(
+                  `Translation failed for ${entry.version}: ${change.title}`,
+                );
+              }
+            }
+
+            await this.versionChangeRepository.save({
+              libraryId: library.id,
+              libraryName: library.name,
+              version: entry.version,
+              changeType: this.mapChangeType(change.type),
+              category: change.category || this.detectCategory(change.title),
+              title: change.title,
+              description: change.description,
+              titleKo,
+              descriptionKo,
+              sourceUrl:
+                entry.sourceUrl ||
+                `https://www.highcharts.com/changelog/#${entry.version}`,
+              issueUrl: change.ticketNumber
+                ? `https://github.com/highcharts/highcharts/issues/${change.ticketNumber}`
+                : undefined,
+            });
+          }
+
+          // 변경사항이 없어도 버전은 기록
+          if (entry.changes.length === 0) {
+            await this.versionChangeRepository.save({
+              libraryId: library.id,
+              libraryName: library.name,
+              version: entry.version,
+              changeType: 'changed',
+              category: 'other',
+              title: `Highcharts ${entry.version}`,
+              description: entry.date
+                ? `Released on ${entry.date}`
+                : `Version ${entry.version} released`,
+              titleKo: translate
+                ? `Highcharts ${entry.version} 버전 릴리스`
+                : undefined,
+              descriptionKo: entry.date
+                ? translate
+                  ? `${entry.date}에 릴리스됨`
+                  : undefined
+                : undefined,
+              sourceUrl: `https://www.highcharts.com/changelog/#${entry.version}`,
+            });
+          }
+
+          synced++;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Unknown error';
+          errors.push(`${entry.version}: ${message}`);
+        }
+      }
+
+      // 최신 버전 업데이트
+      if (entries.length > 0) {
+        const latestVersion = entries[0].version;
+        await this.libraryRepository.update(library.id, { latestVersion });
+      }
+
+      this.logger.log(
+        `Highcharts website sync: synced=${synced}, updated=${updated}, skipped=${skipped}, translated=${translated}`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      errors.push(message);
+      this.logger.error(`Highcharts website sync failed: ${message}`);
+    }
+
+    return {
+      synced,
+      skipped,
+      updated,
+      translated,
+      source: 'website (highcharts)',
+      errors,
+    };
   }
 
   /**
