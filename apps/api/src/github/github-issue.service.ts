@@ -28,6 +28,7 @@ export class GithubIssueService implements OnModuleInit {
   private embeddings: OpenAIEmbeddings;
   private chromaUrl: string;
   private collectionName = 'github_issues';
+  private collectionId: string | null = null;
   private isInitialized = false;
 
   constructor(
@@ -60,14 +61,25 @@ export class GithubIssueService implements OnModuleInit {
    */
   private async ensureCollection(): Promise<void> {
     try {
-      // 컬렉션 존재 확인
-      const response = await fetch(
-        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionName}`,
+      // 컬렉션 목록에서 찾기
+      const collectionsRes = await fetch(
+        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections`,
       );
 
-      if (!response.ok) {
+      if (!collectionsRes.ok) {
+        throw new Error(`Failed to fetch collections: ${collectionsRes.status}`);
+      }
+
+      const collections = (await collectionsRes.json()) as Array<{
+        id: string;
+        name: string;
+      }>;
+
+      let collection = collections.find((c) => c.name === this.collectionName);
+
+      if (!collection) {
         // 컬렉션 생성
-        await fetch(
+        const createRes = await fetch(
           `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections`,
           {
             method: 'POST',
@@ -78,8 +90,19 @@ export class GithubIssueService implements OnModuleInit {
             }),
           },
         );
-        this.logger.log(`Created collection: ${this.collectionName}`);
+
+        if (!createRes.ok) {
+          throw new Error(`Failed to create collection: ${createRes.status}`);
+        }
+
+        const created = (await createRes.json()) as { id: string; name: string };
+        collection = created;
+        this.logger.log(`Created collection: ${this.collectionName} (id: ${collection.id})`);
+      } else {
+        this.logger.log(`Found existing collection: ${this.collectionName} (id: ${collection.id})`);
       }
+
+      this.collectionId = collection.id;
     } catch (error) {
       this.logger.error(`Failed to ensure collection: ${error}`);
       throw error;
@@ -204,10 +227,14 @@ export class GithubIssueService implements OnModuleInit {
    * 라이브러리의 기존 이슈 삭제
    */
   private async deleteLibraryIssues(libraryName: string): Promise<void> {
+    if (!this.collectionId) {
+      await this.ensureCollection();
+    }
+
     try {
       // Chroma에서 해당 라이브러리의 모든 이슈 삭제
       await fetch(
-        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionName}/delete`,
+        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionId}/delete`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -264,9 +291,14 @@ export class GithubIssueService implements OnModuleInit {
         updatedAt: issue.updated_at,
       }));
 
+      // 컬렉션 ID 확인
+      if (!this.collectionId) {
+        await this.ensureCollection();
+      }
+
       // Chroma에 저장
-      await fetch(
-        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionName}/add`,
+      const addRes = await fetch(
+        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionId}/add`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -278,6 +310,13 @@ export class GithubIssueService implements OnModuleInit {
           }),
         },
       );
+
+      if (!addRes.ok) {
+        const errorText = await addRes.text();
+        throw new Error(
+          `Failed to add issues to Chroma: ${addRes.status} ${addRes.statusText} - ${errorText}`,
+        );
+      }
 
       this.logger.debug(
         `Saved batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(issues.length / batchSize)} for ${library.name}`,
@@ -322,9 +361,14 @@ export class GithubIssueService implements OnModuleInit {
         whereConditions['state'] = { $eq: state };
       }
 
+      // 컬렉션 ID 확인
+      if (!this.collectionId) {
+        await this.ensureCollection();
+      }
+
       // Chroma 검색
       const response = await fetch(
-        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionName}/query`,
+        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionId}/query`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -370,36 +414,35 @@ export class GithubIssueService implements OnModuleInit {
     byLibrary: { name: string; count: number }[];
   }> {
     try {
-      // 1. 컬렉션 목록에서 해당 컬렉션 ID 찾기
-      const collectionsRes = await fetch(
-        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections`,
-      );
+      // 컬렉션 ID가 없으면 먼저 찾기
+      if (!this.collectionId) {
+        await this.ensureCollection();
+      }
 
-      if (!collectionsRes.ok) {
+      if (!this.collectionId) {
+        this.logger.warn(`Collection ID not found for ${this.collectionName}`);
         return { totalIssues: 0, byLibrary: [] };
       }
 
-      const collections = (await collectionsRes.json()) as Array<{
-        id: string;
-        name: string;
-      }>;
-
-      const collection = collections.find((c) => c.name === this.collectionName);
-
-      if (!collection) {
-        return { totalIssues: 0, byLibrary: [] };
-      }
-
-      // 2. 컬렉션 카운트 조회 (별도 엔드포인트)
+      // 컬렉션 카운트 조회
       const countRes = await fetch(
-        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${collection.id}/count`,
+        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionId}/count`,
       );
 
       if (!countRes.ok) {
+        const errorText = await countRes.text();
+        this.logger.error(
+          `Failed to fetch count: ${countRes.status} ${countRes.statusText} - ${errorText}`,
+        );
         return { totalIssues: 0, byLibrary: [] };
       }
 
-      const totalIssues = (await countRes.json()) as number;
+      const countData = await countRes.json();
+      // Chroma v2 API는 숫자를 직접 반환하거나 객체로 반환할 수 있음
+      const totalIssues =
+        typeof countData === 'number' ? countData : countData.count || 0;
+
+      this.logger.debug(`Total issues count: ${totalIssues}`);
 
       // 라이브러리별 통계는 별도 쿼리 필요 (간단히 total만 반환)
       return {
@@ -408,6 +451,9 @@ export class GithubIssueService implements OnModuleInit {
       };
     } catch (error) {
       this.logger.error(`Failed to get stats: ${error}`);
+      if (error instanceof Error) {
+        this.logger.error(`Error stack: ${error.stack}`);
+      }
       return { totalIssues: 0, byLibrary: [] };
     }
   }
