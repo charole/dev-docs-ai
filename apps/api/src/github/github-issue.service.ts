@@ -104,12 +104,16 @@ export class GithubIssueService implements OnModuleInit {
 
   /**
    * 모든 라이브러리의 Issues 동기화
+   * @param minReactions 최소 반응 수 (기본값: 0 = 모든 이슈)
+   * @param maxPages 최대 페이지 수 (기본값: 0 = 무제한)
    */
-  async syncAllLibraries(options: { minReactions?: number } = {}): Promise<{
+  async syncAllLibraries(
+    options: { minReactions?: number; maxPages?: number } = {},
+  ): Promise<{
     libraries: { name: string; issueCount: number; error?: string }[];
     totalIssues: number;
   }> {
-    const { minReactions = 1 } = options;
+    const { minReactions = 0, maxPages = 0 } = options;
 
     const libraries = await this.libraryRepository.find({
       where: { isActive: true },
@@ -129,7 +133,10 @@ export class GithubIssueService implements OnModuleInit {
       }
 
       try {
-        const count = await this.syncLibraryIssues(library, { minReactions });
+        const count = await this.syncLibraryIssues(library, {
+          minReactions,
+          maxPages,
+        });
         results.push({ name: library.name, issueCount: count });
         totalIssues += count;
       } catch (error) {
@@ -147,12 +154,14 @@ export class GithubIssueService implements OnModuleInit {
 
   /**
    * 특정 라이브러리의 Issues 동기화
+   * @param minReactions 최소 반응 수 (기본값: 0 = 모든 이슈)
+   * @param maxPages 최대 페이지 수 (기본값: 0 = 무제한, 페이지당 100개)
    */
   async syncLibraryIssues(
     library: Library,
     options: { minReactions?: number; maxPages?: number } = {},
   ): Promise<number> {
-    const { minReactions = 1, maxPages = 10 } = options;
+    const { minReactions = 0, maxPages = 0 } = options;
 
     if (!library.githubUrl) {
       throw new Error(`No GitHub URL for library: ${library.name}`);

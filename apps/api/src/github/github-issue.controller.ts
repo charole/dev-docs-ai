@@ -16,19 +16,25 @@ export class GithubIssueController {
    * 모든 라이브러리의 GitHub Issues 동기화
    * 15일마다 자동 실행되지만 수동으로도 호출 가능
    *
-   * @example POST /issues/sync-all?minReactions=1
+   * @example POST /issues/sync-all
+   * @example POST /issues/sync-all?minReactions=5 (인기 이슈만)
    */
   @Post('sync-all')
-  async syncAllIssues(@Query('minReactions') minReactions?: string) {
+  async syncAllIssues(
+    @Query('minReactions') minReactions?: string,
+    @Query('maxPages') maxPages?: string,
+  ) {
     return this.githubIssueService.syncAllLibraries({
-      minReactions: minReactions ? parseInt(minReactions, 10) : 1,
+      minReactions: minReactions ? parseInt(minReactions, 10) : 0,
+      maxPages: maxPages ? parseInt(maxPages, 10) : 0,
     });
   }
 
   /**
    * 특정 라이브러리의 GitHub Issues 동기화
    *
-   * @example POST /issues/sync/ag-grid?minReactions=2&maxPages=5
+   * @example POST /issues/sync/ag-grid
+   * @example POST /issues/sync/ag-grid?minReactions=5&maxPages=10
    */
   @Post('sync/:libraryName')
   async syncLibraryIssues(
@@ -47,8 +53,8 @@ export class GithubIssueController {
     const issueCount = await this.githubIssueService.syncLibraryIssues(
       library,
       {
-        minReactions: minReactions ? parseInt(minReactions, 10) : 1,
-        maxPages: maxPages ? parseInt(maxPages, 10) : 10,
+        minReactions: minReactions ? parseInt(minReactions, 10) : 0,
+        maxPages: maxPages ? parseInt(maxPages, 10) : 0,
       },
     );
 

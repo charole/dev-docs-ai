@@ -24,31 +24,61 @@ interface VectorStats {
   storeType: string;
 }
 
+interface IssueStats {
+  totalIssues: number;
+  libraries: { name: string; issueCount: number }[];
+}
+
+interface CombinedStats {
+  documentVectors: number;
+  issueVectors: number;
+  totalVectors: number;
+  storeType: string;
+}
+
 export default function HomePage() {
   const [libraries, setLibraries] = useState<Library[]>([]);
-  const [stats, setStats] = useState<VectorStats | null>(null);
+  const [stats, setStats] = useState<CombinedStats | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function fetchData() {
       try {
-        const [libRes, statsRes] = await Promise.all([
-          fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/crawler/libraries`,
-          ),
-          fetch(
-            `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/vector/stats`,
-          ),
+        const apiUrl =
+          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+        const [libRes, vectorStatsRes, issueStatsRes] = await Promise.all([
+          fetch(`${apiUrl}/crawler/libraries`),
+          fetch(`${apiUrl}/vector/stats`),
+          fetch(`${apiUrl}/issues/stats`),
         ]);
 
         if (libRes.ok) {
           const libs = await libRes.json();
           setLibraries(libs);
         }
-        if (statsRes.ok) {
-          const s = await statsRes.json();
-          setStats(s);
+
+        // 문서 벡터 + 이슈 벡터 합산
+        let documentVectors = 0;
+        let issueVectors = 0;
+        let storeType = 'chroma';
+
+        if (vectorStatsRes.ok) {
+          const vectorStats: VectorStats = await vectorStatsRes.json();
+          documentVectors = vectorStats.totalVectors || 0;
+          storeType = vectorStats.storeType;
         }
+
+        if (issueStatsRes.ok) {
+          const issueStats: IssueStats = await issueStatsRes.json();
+          issueVectors = issueStats.totalIssues || 0;
+        }
+
+        setStats({
+          documentVectors,
+          issueVectors,
+          totalVectors: documentVectors + issueVectors,
+          storeType,
+        });
       } catch (e) {
         console.error('Failed to fetch data:', e);
       } finally {
@@ -120,18 +150,24 @@ export default function HomePage() {
               <Loader2 className="w-6 h-6 animate-spin text-secondary" />
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div className="text-center p-4 rounded-lg bg-background">
                 <div className="text-2xl font-bold font-mono text-primary">
                   {stats?.totalVectors.toLocaleString() || 0}
                 </div>
-                <div className="text-sm text-secondary mt-1">인덱싱된 벡터</div>
+                <div className="text-sm text-secondary mt-1">전체 벡터</div>
               </div>
               <div className="text-center p-4 rounded-lg bg-background">
-                <div className="text-2xl font-bold font-mono uppercase">
-                  {stats?.storeType || '-'}
+                <div className="text-2xl font-bold font-mono">
+                  {stats?.documentVectors.toLocaleString() || 0}
                 </div>
-                <div className="text-sm text-secondary mt-1">벡터 스토어</div>
+                <div className="text-sm text-secondary mt-1">문서 벡터</div>
+              </div>
+              <div className="text-center p-4 rounded-lg bg-background">
+                <div className="text-2xl font-bold font-mono">
+                  {stats?.issueVectors.toLocaleString() || 0}
+                </div>
+                <div className="text-sm text-secondary mt-1">이슈 벡터</div>
               </div>
               <div className="text-center p-4 rounded-lg bg-background">
                 <div className="text-2xl font-bold font-mono text-primary">

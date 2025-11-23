@@ -354,6 +354,7 @@ export class GitHubService {
 
   /**
    * 모든 Issues 가져오기 (페이지네이션)
+   * @param maxPages 0이면 무제한 (모든 이슈 가져오기)
    */
   async fetchAllIssues(
     owner: string,
@@ -365,7 +366,7 @@ export class GitHubService {
       minReactions?: number;
     } = {},
   ): Promise<GitHubIssue[]> {
-    const { state = 'all', maxPages = 10, since, minReactions = 0 } = options;
+    const { state = 'all', maxPages = 0, since, minReactions = 0 } = options;
     const allIssues: GitHubIssue[] = [];
     let page = 1;
 

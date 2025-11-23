@@ -296,21 +296,24 @@ GitHub Issues를 벡터 DB에 저장하여 AI가 유사한 이슈를 찾아줍�
 
 **15일마다** 자동으로 GitHub Issues를 수집합니다 (매월 1일, 16일 새벽 3시).
 
-- 반응(reactions)이 1개 이상인 이슈만 수집
+- **모든 이슈** 수집 (open + closed)
 - Chroma 벡터 DB에 임베딩하여 저장
 - PostgreSQL에는 저장하지 않음 (벡터 DB만 사용)
 
 ### 수동 동기화
 
 ```bash
-# 모든 라이브러리의 Issues 동기화
+# 모든 라이브러리의 Issues 동기화 (모든 이슈 가져오기)
 curl -X POST "http://localhost:3000/issues/sync-all"
 
 # 특정 라이브러리만 동기화
 curl -X POST "http://localhost:3000/issues/sync/ag-grid"
 
-# 최소 반응 수 설정 (기본값: 1)
+# 인기 이슈만 필터링 (반응 5개 이상)
 curl -X POST "http://localhost:3000/issues/sync-all?minReactions=5"
+
+# 페이지 수 제한 (빠른 테스트용)
+curl -X POST "http://localhost:3000/issues/sync/ag-grid?maxPages=10"
 ```
 
 ### 유사 이슈 검색
@@ -339,13 +342,13 @@ curl "http://localhost:3000/issues/search?q=serverSideRowModel%20error&library=a
 
 ### 옵션
 
-| 파라미터       | 설명                            | 기본값 |
-| -------------- | ------------------------------- | ------ |
-| `minReactions` | 최소 반응 수 (인기 이슈 필터링) | 1      |
-| `maxPages`     | 최대 페이지 수 (페이지당 100건) | 10     |
-| `library`      | 특정 라이브러리 필터            | 전체   |
-| `state`        | `open`, `closed`, `all`         | all    |
-| `topK`         | 검색 결과 개수                  | 5      |
+| 파라미터       | 설명                            | 기본값      |
+| -------------- | ------------------------------- | ----------- |
+| `minReactions` | 최소 반응 수 (인기 이슈 필터링) | 0 (모든 이슈) |
+| `maxPages`     | 최대 페이지 수 (페이지당 100건) | 0 (무제한)  |
+| `library`      | 특정 라이브러리 필터            | 전체        |
+| `state`        | `open`, `closed`, `all`         | all         |
+| `topK`         | 검색 결과 개수                  | 5           |
 
 ## 💡 Changelog 소스 설정
 
