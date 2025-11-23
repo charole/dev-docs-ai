@@ -197,7 +197,9 @@ curl -X POST http://localhost:3000/assistant/chat \
 | ------ | ------------------------- | ------------------ |
 | POST   | `/assistant/sessions`     | 채팅 세션 생성     |
 | POST   | `/assistant/chat`         | AI 채팅 (스트리밍) |
+| POST   | `/assistant/chat/stream`  | AI 채팅 (SSE)      |
 | GET    | `/assistant/sessions/:id` | 세션 히스토리      |
+| POST   | `/assistant/debug/search` | 벡터DB 검색 결과 확인 (디버그) |
 
 ### GitHub Issues
 
@@ -367,6 +369,87 @@ AG Grid처럼 공식 changelog 페이지가 있는 경우:
 # 자동으로 website에서 가져옴
 curl -X POST "http://localhost:3000/version/sync-auto/ag-grid"
 ```
+
+## 🔍 벡터DB 참조 확인 방법
+
+AI 채팅이 Chroma 벡터DB를 제대로 참조하는지 확인하는 방법:
+
+### 1. 웹 UI에서 확인
+
+채팅 인터페이스에서 AI 응답 하단에 **"벡터DB에서 참조한 문서"** 섹션이 표시됩니다:
+- ✅ 문서가 있으면: 참조한 문서 목록과 유사도 점수 표시
+- ⚠️ 문서가 없으면: "벡터DB에서 관련 문서를 찾지 못했습니다" 경고 표시
+
+### 2. API 로그 확인
+
+API 서버 로그에서 다음 메시지를 확인:
+
+```bash
+# 벡터 검색 시작
+[DEBUG] Searching vector DB for: "질문 내용" (library: ag-grid, framework: react)
+
+# 검색 결과
+[DEBUG] Found 5 relevant documents from vector DB
+[DEBUG] Top result: AG Grid Server-Side Row Model (score: 0.87)
+
+# 결과 없을 때
+[WARN] No documents found in vector DB for query: "질문 내용"
+```
+
+### 3. 디버그 엔드포인트 사용
+
+실제 채팅에서 사용되는 벡터 검색 결과를 직접 확인:
+
+```bash
+curl -X POST "http://localhost:3000/assistant/debug/search" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "AG Grid 서버사이드 페이지네이션",
+    "libraryName": "ag-grid",
+    "framework": "react",
+    "topK": 5
+  }'
+```
+
+**응답 예시:**
+
+```json
+{
+  "query": "AG Grid 서버사이드 페이지네이션",
+  "filters": {
+    "libraryName": "ag-grid",
+    "framework": "react",
+    "topK": 5
+  },
+  "results": [
+    {
+      "documentId": "...",
+      "title": "Server-Side Row Model",
+      "url": "https://www.ag-grid.com/...",
+      "score": 0.87,
+      "relevancePercentage": 87,
+      "contentPreview": "...",
+      "libraryName": "ag-grid",
+      "documentType": "guide"
+    }
+  ],
+  "totalResults": 5,
+  "hasResults": true,
+  "vectorStoreType": "chroma"
+}
+```
+
+### 4. SSE 응답 확인
+
+스트리밍 채팅에서 `sources` 이벤트 확인:
+
+```bash
+curl -X POST "http://localhost:3000/assistant/chat/stream" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "질문", "libraryFilter": "ag-grid"}'
+```
+
+응답에서 `data: {"type":"sources","sources":[...]}` 이벤트를 확인하세요.
 
 ## 📝 라이선스
 

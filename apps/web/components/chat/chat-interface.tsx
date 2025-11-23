@@ -471,29 +471,49 @@ export function ChatInterface({
                       )}
                     </div>
 
-                    {/* Sources */}
-                    {message.role === 'assistant' &&
-                      message.sources &&
-                      message.sources.length > 0 &&
-                      !message.isStreaming && (
-                        <div className="flex flex-wrap gap-2 mt-3">
-                          <span className="text-xs text-secondary">참고:</span>
-                          {message.sources.slice(0, 3).map((source, idx) => (
-                            <a
-                              key={idx}
-                              href={source.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs bg-card border border-border rounded-lg px-3 py-1.5 hover:border-primary/50 transition-colors"
-                            >
-                              {source.title.length > 20
-                                ? `${source.title.substring(0, 20)}...`
-                                : source.title}
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
-                          ))}
-                        </div>
-                      )}
+                    {/* Sources from Vector DB */}
+                    {message.role === 'assistant' && !message.isStreaming && (
+                      <div className="mt-4 pt-4 border-t border-border">
+                        {message.sources && message.sources.length > 0 ? (
+                          <>
+                            <div className="flex items-center gap-2 mb-2">
+                              <Sparkles className="w-3.5 h-3.5 text-primary" />
+                              <span className="text-xs font-medium text-secondary">
+                                벡터DB에서 참조한 문서 ({message.sources.length}개)
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {message.sources.map((source, idx) => (
+                                <a
+                                  key={idx}
+                                  href={source.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="group inline-flex items-center gap-1.5 text-xs bg-card border border-border rounded-lg px-3 py-1.5 hover:border-primary/50 hover:bg-card/80 transition-all"
+                                  title={source.title}
+                                >
+                                  <span className="max-w-[200px] truncate">
+                                    {source.title}
+                                  </span>
+                                  {source.relevanceScore && (
+                                    <span className="text-[10px] text-secondary">
+                                      ({Math.round(source.relevanceScore * 100)}%)
+                                    </span>
+                                  )}
+                                  <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                </a>
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-secondary">
+                              ⚠️ 벡터DB에서 관련 문서를 찾지 못했습니다. 일반 지식으로 답변했습니다.
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

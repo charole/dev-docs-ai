@@ -811,4 +811,47 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
       aiAnalysis,
     };
   }
+
+  /**
+   * 벡터DB 검색 결과 확인용 디버그 메서드
+   * 실제 채팅에서 사용되는 벡터 검색 결과를 확인할 수 있습니다.
+   */
+  async debugVectorSearch(
+    query: string,
+    libraryName?: string,
+    framework?: string,
+    topK: number = 5,
+  ) {
+    this.logger.log(
+      `[DEBUG] Vector search: query="${query}", library=${libraryName || 'all'}, framework=${framework || 'all'}, topK=${topK}`,
+    );
+
+    const searchResults = await this.vectorService.search(query, {
+      libraryName,
+      framework,
+      topK,
+    });
+
+    this.logger.log(
+      `[DEBUG] Found ${searchResults.length} results from vector DB`,
+    );
+
+    return {
+      query,
+      filters: { libraryName, framework, topK },
+      results: searchResults.map((result) => ({
+        documentId: result.documentId,
+        title: result.title,
+        url: result.url,
+        score: result.score,
+        relevancePercentage: Math.round(result.score * 100),
+        contentPreview: result.content.substring(0, 200) + '...',
+        libraryName: result.libraryName,
+        documentType: result.documentType,
+      })),
+      totalResults: searchResults.length,
+      hasResults: searchResults.length > 0,
+      vectorStoreType: this.vectorService['vectorStoreType'],
+    };
+  }
 }

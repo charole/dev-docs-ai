@@ -132,4 +132,26 @@ export class AssistantController {
       body.framework,
     );
   }
+
+  /**
+   * 벡터DB 검색 결과 확인용 디버그 엔드포인트
+   * 실제 채팅에서 사용되는 벡터 검색 결과를 확인할 수 있습니다.
+   */
+  @Post('debug/search')
+  async debugSearch(
+    @Body()
+    body: {
+      query: string;
+      libraryName?: string;
+      framework?: string;
+      topK?: number;
+    },
+  ) {
+    return this.assistantService.debugVectorSearch(
+      body.query,
+      body.libraryName,
+      body.framework,
+      body.topK,
+    );
+  }
 }
