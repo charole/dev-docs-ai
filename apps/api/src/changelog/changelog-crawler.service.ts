@@ -382,19 +382,14 @@ export class ChangelogCrawlerService {
 
   /**
    * Highcharts changelog HTML 파싱
+   * 섹션 헤더(Bug fixes, Upgrade notes 등)를 감지하여 changeType 정확히 분류
    */
   private parseHighchartsChangelog(html: string): ChangelogEntry[] {
     const $ = cheerio.load(html);
-    const entries: ChangelogEntry[] = [];
     const versionMap = new Map<string, ChangelogEntry>();
 
-    // Highcharts changelog는 여러 구조를 가질 수 있음
-    // 1. 버전별 섹션 구조
-    // 2. 테이블 구조
-    // 3. 리스트 구조
-
-    // 방법 1: h2/h3 태그로 버전 찾기
-    $('h2, h3, h4, [class*="version"], [class*="release"]').each(
+    // 버전 헤더 찾기 (예: "Highcharts v12.4.0 (2025-09-04)")
+    $('h1, h2, h3, h4, [class*="version"], [class*="release"]').each(
       (_, element) => {
         const $el = $(element);
         const text = $el.text().trim();
@@ -404,32 +399,74 @@ export class ChangelogCrawlerService {
           const version = versionMatch[1];
           const changes: ChangelogEntry['changes'] = [];
 
-          // 날짜 추출 시도
+          // 날짜 추출 (예: "2025-09-04" 또는 "(2025-09-04)")
           const dateMatch = text.match(
-            /\(([^)]+)\)|\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2}\s+\w+\s+\d{4})\b/,
+            /\((\d{4}-\d{2}-\d{2})\)|\b(\d{4}-\d{2}-\d{2})\b/,
           );
-          const date = dateMatch
-            ? dateMatch[1] || dateMatch[2] || dateMatch[3]
-            : undefined;
+          const date = dateMatch ? dateMatch[1] || dateMatch[2] : undefined;
 
-          // 다음 형제 요소에서 변경사항 추출
+          // 현재 섹션 타입 (기본값: changed)
+          let currentSectionType: ChangelogEntry['changes'][0]['type'] =
+            'changed';
+
+          // 다음 형제 요소들을 순회
           let $next = $el.next();
           let depth = 0;
-          const maxDepth = 20; // 무한 루프 방지
+          const maxDepth = 50; // 충분히 크게
 
           while (
             $next.length &&
             depth < maxDepth &&
-            !$next.text().match(/^v?\d+\.\d+\.\d+/)
+            !$next.text().match(/^Highcharts\s+v?\d+\.\d+\.\d+/i)
           ) {
             depth++;
+            const nextText = $next.text().trim().toLowerCase();
+
+            // 섹션 헤더 감지 (Bug fixes, Upgrade notes, Breaking changes 등)
+            if ($next.is('h3, h4, h5, div, span') || nextText.length < 50) {
+              if (
+                nextText.includes('bug fix') ||
+                nextText === 'bug fixes' ||
+                nextText.startsWith('bug fixes')
+              ) {
+                currentSectionType = 'fixed';
+                $next = $next.next();
+                continue;
+              }
+              if (
+                nextText.includes('upgrade note') ||
+                nextText === 'upgrade notes' ||
+                nextText.includes('breaking')
+              ) {
+                currentSectionType = 'breaking';
+                $next = $next.next();
+                continue;
+              }
+              if (
+                nextText.includes('deprecat') ||
+                nextText === 'deprecations'
+              ) {
+                currentSectionType = 'deprecated';
+                $next = $next.next();
+                continue;
+              }
+              if (
+                nextText.includes('new feature') ||
+                nextText === 'features' ||
+                nextText === 'new'
+              ) {
+                currentSectionType = 'added';
+                $next = $next.next();
+                continue;
+              }
+            }
 
             // ul/ol 리스트 처리
             if ($next.is('ul, ol')) {
               $next.find('li').each((_, li) => {
                 const liText = $(li).text().trim();
                 if (liText.length > 5) {
-                  // 카테고리 추출 (Highcharts 스타일)
+                  // 카테고리 추출 (Highcharts, Highstock, Highmaps, Gantt)
                   const categoryMatch = liText.match(
                     /^\[([^\]]+)\]|^(Highcharts|Highstock|Highmaps|Gantt)/i,
                   );
@@ -441,9 +478,22 @@ export class ChangelogCrawlerService {
                   const issueMatch = liText.match(/#(\d+)/);
                   const ticketNumber = issueMatch ? issueMatch[1] : undefined;
 
+                  // 개별 항목에서도 타입 감지 시도, 없으면 섹션 타입 사용
+                  const itemType = this.detectHighchartsChangeType(
+                    liText,
+                    currentSectionType,
+                  );
+
+                  // 타이틀 정리 (Fixed #12345, 부분 제거)
+                  const cleanTitle = liText
+                    .replace(/^Fixed\s+#\d+,?\s*/i, '')
+                    .replace(/^#\d+,?\s*/, '')
+                    .trim();
+
                   changes.push({
-                    type: this.detectChangeType(liText),
-                    title: liText.substring(0, 200),
+                    type: itemType,
+                    title:
+                      cleanTitle.substring(0, 200) || liText.substring(0, 200),
                     description: liText,
                     category,
                     ticketNumber,
@@ -454,7 +504,10 @@ export class ChangelogCrawlerService {
               // 단락 텍스트 처리
               const pText = $next.text().trim();
               changes.push({
-                type: this.detectChangeType(pText),
+                type: this.detectHighchartsChangeType(
+                  pText,
+                  currentSectionType,
+                ),
                 title: pText.substring(0, 200),
                 description: pText,
               });
@@ -580,6 +633,53 @@ export class ChangelogCrawlerService {
     }
 
     return 'changed';
+  }
+
+  /**
+   * Highcharts 변경 타입 감지 (섹션 컨텍스트 포함)
+   * 개별 항목 텍스트와 현재 섹션 타입을 조합하여 최종 타입 결정
+   */
+  private detectHighchartsChangeType(
+    text: string,
+    sectionType:
+      | 'breaking'
+      | 'added'
+      | 'fixed'
+      | 'changed'
+      | 'deprecated'
+      | 'removed',
+  ): 'breaking' | 'added' | 'fixed' | 'changed' | 'deprecated' | 'removed' {
+    const lower = text.toLowerCase();
+
+    // 개별 항목에서 명시적으로 타입이 지정된 경우 우선
+    if (lower.startsWith('fixed') || lower.startsWith('fix:')) {
+      return 'fixed';
+    }
+    if (lower.startsWith('added') || lower.startsWith('add:')) {
+      return 'added';
+    }
+    if (lower.startsWith('enhanced') || lower.startsWith('improve')) {
+      return 'added';
+    }
+    if (lower.startsWith('implemented')) {
+      return 'added';
+    }
+    if (lower.startsWith('removed') || lower.startsWith('delete')) {
+      return 'removed';
+    }
+    if (lower.startsWith('deprecated')) {
+      return 'deprecated';
+    }
+    if (
+      lower.includes('breaking') ||
+      lower.includes('break:') ||
+      lower.includes('removed api')
+    ) {
+      return 'breaking';
+    }
+
+    // 명시적 타입이 없으면 섹션 타입 사용
+    return sectionType;
   }
 
   /**
