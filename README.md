@@ -193,22 +193,22 @@ curl -X POST http://localhost:3000/assistant/chat \
 
 ### Assistant
 
-| Method | Endpoint                  | 설명               |
-| ------ | ------------------------- | ------------------ |
-| POST   | `/assistant/sessions`     | 채팅 세션 생성     |
-| POST   | `/assistant/chat`         | AI 채팅 (스트리밍) |
-| POST   | `/assistant/chat/stream`  | AI 채팅 (SSE)      |
-| GET    | `/assistant/sessions/:id` | 세션 히스토리      |
+| Method | Endpoint                  | 설명                           |
+| ------ | ------------------------- | ------------------------------ |
+| POST   | `/assistant/sessions`     | 채팅 세션 생성                 |
+| POST   | `/assistant/chat`         | AI 채팅 (스트리밍)             |
+| POST   | `/assistant/chat/stream`  | AI 채팅 (SSE)                  |
+| GET    | `/assistant/sessions/:id` | 세션 히스토리                  |
 | POST   | `/assistant/debug/search` | 벡터DB 검색 결과 확인 (디버그) |
 
 ### GitHub Issues
 
-| Method | Endpoint                  | 설명                          |
-| ------ | ------------------------- | ----------------------------- |
-| POST   | `/issues/sync-all`        | 모든 라이브러리 이슈 동기화   |
-| POST   | `/issues/sync/:library`   | 특정 라이브러리 이슈 동기화   |
-| GET    | `/issues/search?q=...`    | 유사 이슈 검색                |
-| GET    | `/issues/stats`           | 이슈 통계                     |
+| Method | Endpoint                | 설명                        |
+| ------ | ----------------------- | --------------------------- |
+| POST   | `/issues/sync-all`      | 모든 라이브러리 이슈 동기화 |
+| POST   | `/issues/sync/:library` | 특정 라이브러리 이슈 동기화 |
+| GET    | `/issues/search?q=...`  | 유사 이슈 검색              |
+| GET    | `/issues/stats`         | 이슈 통계                   |
 
 ## 🗄️ 데이터베이스 스키마
 
@@ -344,13 +344,13 @@ curl "http://localhost:3000/issues/search?q=serverSideRowModel%20error&library=a
 
 ### 옵션
 
-| 파라미터       | 설명                            | 기본값      |
-| -------------- | ------------------------------- | ----------- |
+| 파라미터       | 설명                            | 기본값        |
+| -------------- | ------------------------------- | ------------- |
 | `minReactions` | 최소 반응 수 (인기 이슈 필터링) | 0 (모든 이슈) |
-| `maxPages`     | 최대 페이지 수 (페이지당 100건) | 0 (무제한)  |
-| `library`      | 특정 라이브러리 필터            | 전체        |
-| `state`        | `open`, `closed`, `all`         | all         |
-| `topK`         | 검색 결과 개수                  | 5           |
+| `maxPages`     | 최대 페이지 수 (페이지당 100건) | 0 (무제한)    |
+| `library`      | 특정 라이브러리 필터            | 전체          |
+| `state`        | `open`, `closed`, `all`         | all           |
+| `topK`         | 검색 결과 개수                  | 5             |
 
 ## 💡 Changelog 소스 설정
 
@@ -377,6 +377,7 @@ AI 채팅이 Chroma 벡터DB를 제대로 참조하는지 확인하는 방법:
 ### 1. 웹 UI에서 확인
 
 채팅 인터페이스에서 AI 응답 하단에 **"벡터DB에서 참조한 문서"** 섹션이 표시됩니다:
+
 - ✅ 문서가 있으면: 참조한 문서 목록과 유사도 점수 표시
 - ⚠️ 문서가 없으면: "벡터DB에서 관련 문서를 찾지 못했습니다" 경고 표시
 

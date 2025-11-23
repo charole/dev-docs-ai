@@ -826,6 +826,16 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
       `[DEBUG] Vector search: query="${query}", library=${libraryName || 'all'}, framework=${framework || 'all'}, topK=${topK}`,
     );
 
+    // 1. 필터 없이 전체 검색 시도
+    const searchResultsAll = await this.vectorService.search(query, {
+      topK: topK * 2, // 더 많이 가져와서 필터링 전 결과 확인
+    });
+
+    this.logger.log(
+      `[DEBUG] Found ${searchResultsAll.length} results without filters`,
+    );
+
+    // 2. 필터 적용 검색
     const searchResults = await this.vectorService.search(query, {
       libraryName,
       framework,
@@ -833,7 +843,16 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
     });
 
     this.logger.log(
-      `[DEBUG] Found ${searchResults.length} results from vector DB`,
+      `[DEBUG] Found ${searchResults.length} results with filters (library: ${libraryName || 'all'}, framework: ${framework || 'all'})`,
+    );
+
+    // 3. 사용 가능한 라이브러리 목록 확인
+    const availableLibraries = [
+      ...new Set(searchResultsAll.map((r) => r.libraryName)),
+    ];
+
+    this.logger.log(
+      `[DEBUG] Available libraries in vector DB: ${availableLibraries.join(', ')}`,
     );
 
     return {
@@ -852,6 +871,15 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
       totalResults: searchResults.length,
       hasResults: searchResults.length > 0,
       vectorStoreType: this.vectorService['vectorStoreType'],
+      // 디버그 정보 추가
+      debug: {
+        resultsWithoutFilters: searchResultsAll.length,
+        availableLibraries,
+        requestedLibrary: libraryName,
+        libraryMatch: libraryName
+          ? availableLibraries.includes(libraryName)
+          : null,
+      },
     };
   }
 }
