@@ -17,7 +17,7 @@
 │  - 버전 히스토리                │  - LangChain + OpenAI         │
 │                                 │  - 벡터 검색 (RAG)            │
 ├─────────────────────────────────────────────────────────────────┤
-│  PostgreSQL (메타데이터)        │  Chroma (벡터 DB)             │
+│  PostgreSQL (메타데이터)        │  Chroma/Pinecone (벡터 DB)    │
 │  - libraries                    │  - 문서 임베딩                │
 │  - documents                    │  - 시맨틱 검색                │
 │  - version_changes              │                               │
@@ -52,10 +52,15 @@ DATABASE_USER=postgres
 DATABASE_PASSWORD=postgres
 DATABASE_NAME=mydb
 
-# Vector Store
+# Vector Store (chroma 또는 pinecone 선택)
 VECTOR_STORE=chroma
 CHROMA_URL=http://localhost:8000
 CHROMA_COLLECTION=doc-assistant
+
+# Pinecone (VECTOR_STORE=pinecone일 때 사용)
+PINECONE_API_KEY=pcsk_xxxxx
+PINECONE_INDEX=doc-assistant
+PINECONE_ENVIRONMENT=us-east-1
 ```
 
 ### 2. Docker 실행
@@ -135,7 +140,7 @@ curl http://localhost:3000/crawler/jobs
 
 ### Step 4: 벡터화
 
-크롤링된 문서를 Chroma 벡터 DB에 저장합니다.
+크롤링된 문서를 벡터 DB에 저장합니다.
 
 ```bash
 # 벡터화 실행
@@ -144,6 +149,33 @@ curl -X POST http://localhost:3000/vector/vectorize
 # 벡터 DB 상태 확인
 curl http://localhost:3000/vector/stats
 ```
+
+**벡터 스토어 선택:**
+
+- **Chroma (기본값)**: 로컬 실행, 무료, Docker로 실행
+- **Pinecone**: 클라우드 서비스, 더 안정적인 필터링
+
+**Pinecone으로 전환:**
+
+1. `.env` 파일 수정:
+
+   ```env
+   VECTOR_STORE=pinecone
+   PINECONE_API_KEY=pcsk_xxxxx
+   PINECONE_INDEX=doc-assistant
+   PINECONE_ENVIRONMENT=us-east-1
+   ```
+
+2. Pinecone 인덱스 생성 (Pinecone 대시보드에서):
+   - Dimension: `3072` (text-embedding-3-large)
+   - Metric: `cosine`
+
+3. 서버 재시작 후 벡터화 재실행:
+   ```bash
+   curl -X POST http://localhost:3000/vector/vectorize
+   ```
+
+⚠️ **주의**: 벡터 스토어를 변경하면 기존 벡터 데이터는 사용할 수 없습니다. 새로 벡터화해야 합니다.
 
 ### Step 5: AI 어시스턴트 사용
 
