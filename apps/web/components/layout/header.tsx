@@ -21,8 +21,8 @@ export function Header() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
-      <div className="max-w-3xl mx-auto px-4 h-12 flex items-center justify-between">
+    <header className="fixed w-full top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
+      <div className="max-w-[1440px] mx-auto px-4 h-12 flex items-center justify-between">
         <Link href="/" className="font-semibold">
           DevDocs AI
         </Link>

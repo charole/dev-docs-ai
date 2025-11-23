@@ -424,11 +424,23 @@ ${versionInfo}
     const intent = this.detectIntent(request.message);
 
     // 벡터 검색 (Python의 retriever와 동일)
+    this.logger.debug(
+      `Searching vector DB for: "${request.message}" (library: ${request.libraryFilter || 'all'}, framework: ${request.context?.framework || 'all'})`,
+    );
     const searchResults = await this.vectorService.search(request.message, {
       libraryName: request.libraryFilter,
       framework: request.context?.framework,
       topK: 5,
     });
+
+    this.logger.debug(
+      `Found ${searchResults.length} relevant documents from vector DB`,
+    );
+    if (searchResults.length > 0) {
+      this.logger.debug(
+        `Top result: ${searchResults[0].title} (score: ${searchResults[0].score})`,
+      );
+    }
 
     const sources = searchResults.map((result) => ({
       documentId: result.documentId,
@@ -438,12 +450,21 @@ ${versionInfo}
     }));
     yield `data: ${JSON.stringify({ type: 'sources', sources })}\n\n`;
 
-    const documentContext = searchResults
-      .map(
-        (result, index) =>
-          `[Source ${index + 1}: ${result.title}]\n${result.content}`,
-      )
-      .join('\n\n---\n\n');
+    const documentContext =
+      searchResults.length > 0
+        ? searchResults
+            .map(
+              (result, index) =>
+                `[Source ${index + 1}: ${result.title}]\n${result.content}`,
+            )
+            .join('\n\n---\n\n')
+        : '관련 문서를 찾을 수 없습니다. 일반적인 지식으로 답변해주세요.';
+
+    if (searchResults.length === 0) {
+      this.logger.warn(
+        `No documents found in vector DB for query: "${request.message}"`,
+      );
+    }
 
     const chatHistory =
       session.messages

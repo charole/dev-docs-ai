@@ -172,6 +172,15 @@ export default async function VersionDetailPage({
   return (
     <div className="min-h-screen py-16 px-6">
       <div className="max-w-4xl mx-auto space-y-10">
+        {/* Back Button */}
+        <Link
+          href={`/versions/${library}`}
+          className="inline-flex items-center gap-2 text-sm text-secondary hover:text-foreground transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          {detail.library.displayName}로 돌아가기
+        </Link>
+
         {/* Breadcrumb */}
         <nav className="flex items-center gap-3 text-sm text-secondary">
           <Link href="/versions" className="hover:text-foreground transition-colors">
