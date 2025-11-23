@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -140,9 +140,12 @@ export class GithubIssueService implements OnModuleInit {
         results.push({ name: library.name, issueCount: count });
         totalIssues += count;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error';
+        const message =
+          error instanceof Error ? error.message : 'Unknown error';
         results.push({ name: library.name, issueCount: 0, error: message });
-        this.logger.error(`Failed to sync issues for ${library.name}: ${message}`);
+        this.logger.error(
+          `Failed to sync issues for ${library.name}: ${message}`,
+        );
       }
 
       // Rate limit 방지
@@ -167,7 +170,9 @@ export class GithubIssueService implements OnModuleInit {
       throw new Error(`No GitHub URL for library: ${library.name}`);
     }
 
-    this.logger.log(`Syncing issues for ${library.name} from ${library.githubUrl}`);
+    this.logger.log(
+      `Syncing issues for ${library.name} from ${library.githubUrl}`,
+    );
 
     // GitHub에서 Issues 가져오기
     const issues = await this.githubService.fetchIssuesFromUrl(
@@ -190,9 +195,7 @@ export class GithubIssueService implements OnModuleInit {
     // 벡터화 및 저장
     await this.vectorizeAndSaveIssues(issues, library);
 
-    this.logger.log(
-      `Synced ${issues.length} issues for ${library.name}`,
-    );
+    this.logger.log(`Synced ${issues.length} issues for ${library.name}`);
 
     return issues.length;
   }
@@ -214,7 +217,9 @@ export class GithubIssueService implements OnModuleInit {
         },
       );
     } catch (error) {
-      this.logger.warn(`Failed to delete existing issues for ${libraryName}: ${error}`);
+      this.logger.warn(
+        `Failed to delete existing issues for ${libraryName}: ${error}`,
+      );
     }
   }
 
@@ -243,9 +248,7 @@ export class GithubIssueService implements OnModuleInit {
       const embeddings = await this.embeddings.embedDocuments(documents);
 
       // 메타데이터 준비
-      const ids = batch.map(
-        (issue) => `${library.name}-issue-${issue.number}`,
-      );
+      const ids = batch.map((issue) => `${library.name}-issue-${issue.number}`);
       const metadatas: IssueMetadata[] = batch.map((issue) => ({
         libraryName: library.name,
         libraryDisplayName: library.displayName,
@@ -328,7 +331,10 @@ export class GithubIssueService implements OnModuleInit {
           body: JSON.stringify({
             query_embeddings: [queryEmbedding],
             n_results: topK,
-            where: Object.keys(whereConditions).length > 0 ? whereConditions : undefined,
+            where:
+              Object.keys(whereConditions).length > 0
+                ? whereConditions
+                : undefined,
             include: ['documents', 'metadatas', 'distances'],
           }),
         },
@@ -364,16 +370,36 @@ export class GithubIssueService implements OnModuleInit {
     byLibrary: { name: string; count: number }[];
   }> {
     try {
-      const response = await fetch(
-        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${this.collectionName}`,
+      // 1. 컬렉션 목록에서 해당 컬렉션 ID 찾기
+      const collectionsRes = await fetch(
+        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections`,
       );
 
-      if (!response.ok) {
+      if (!collectionsRes.ok) {
         return { totalIssues: 0, byLibrary: [] };
       }
 
-      const collection = await response.json();
-      const totalIssues = collection.count || 0;
+      const collections = (await collectionsRes.json()) as Array<{
+        id: string;
+        name: string;
+      }>;
+
+      const collection = collections.find((c) => c.name === this.collectionName);
+
+      if (!collection) {
+        return { totalIssues: 0, byLibrary: [] };
+      }
+
+      // 2. 컬렉션 카운트 조회 (별도 엔드포인트)
+      const countRes = await fetch(
+        `${this.chromaUrl}/api/v2/tenants/default_tenant/databases/default_database/collections/${collection.id}/count`,
+      );
+
+      if (!countRes.ok) {
+        return { totalIssues: 0, byLibrary: [] };
+      }
+
+      const totalIssues = (await countRes.json()) as number;
 
       // 라이브러리별 통계는 별도 쿼리 필요 (간단히 total만 반환)
       return {
@@ -386,4 +412,3 @@ export class GithubIssueService implements OnModuleInit {
     }
   }
 }
-
