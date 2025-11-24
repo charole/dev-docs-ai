@@ -488,17 +488,35 @@ export class VectorService implements OnModuleInit {
 
     // 클라이언트 측 필터링
     const searchResults = results
-      .map(([doc, score]) => ({
-        documentId: (doc.metadata?.documentId as string) || '',
-        libraryId: (doc.metadata?.libraryId as string) || '',
-        libraryName: (doc.metadata?.libraryName as string) || '',
-        title: (doc.metadata?.title as string) || '',
-        url: (doc.metadata?.url as string) || '',
-        content: doc.pageContent,
-        score: 1 - score, // Chroma는 거리를 반환하므로 유사도로 변환
-        documentType: (doc.metadata?.documentType as string) || '',
-        frameworks: (doc.metadata?.frameworks as string) || '',
-      }))
+      .map(([doc, distance]) => {
+        // Chroma는 거리(distance)를 반환합니다
+        // 코사인 거리는 0~2 사이 (0=완전 유사, 2=완전 다름)
+        // 유사도로 변환: (2 - distance) / 2 또는 1 - distance/2
+        // 더 안전한 변환: 거리를 유사도로 변환 (0~1 범위 보장)
+        let similarity: number;
+        if (distance <= 2) {
+          // 코사인 거리인 경우 (0~2)
+          similarity = (2 - distance) / 2;
+        } else {
+          // L2 거리 등 다른 거리 메트릭인 경우
+          // 역수 변환: 1 / (1 + distance)
+          similarity = 1 / (1 + distance);
+        }
+        // 0~1 범위로 제한
+        similarity = Math.max(0, Math.min(1, similarity));
+
+        return {
+          documentId: (doc.metadata?.documentId as string) || '',
+          libraryId: (doc.metadata?.libraryId as string) || '',
+          libraryName: (doc.metadata?.libraryName as string) || '',
+          title: (doc.metadata?.title as string) || '',
+          url: (doc.metadata?.url as string) || '',
+          content: doc.pageContent,
+          score: similarity,
+          documentType: (doc.metadata?.documentType as string) || '',
+          frameworks: (doc.metadata?.frameworks as string) || '',
+        };
+      })
       .filter((result) => {
         // libraryId 필터
         if (libraryId && result.libraryId !== libraryId) {
