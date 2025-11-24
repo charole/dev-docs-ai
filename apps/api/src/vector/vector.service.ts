@@ -343,9 +343,20 @@ export class VectorService implements OnModuleInit {
     let matches = results.matches || [];
     if (framework) {
       matches = matches.filter((match) => {
-        const frameworks =
-          (match.metadata?.frameworks as string)?.split(',') || [];
-        return frameworks.includes(framework) || frameworks.includes('all');
+        const frameworksStr = (match.metadata?.frameworks as string) || '';
+        // frameworks가 비어있으면 필터 적용 안 함 (모든 프레임워크 허용)
+        if (!frameworksStr || frameworksStr.trim().length === 0) {
+          return true;
+        }
+        const frameworks = frameworksStr
+          .split(',')
+          .map((f) => f.trim())
+          .filter((f) => f.length > 0);
+        return (
+          frameworks.length === 0 ||
+          frameworks.includes(framework) ||
+          frameworks.includes('all')
+        );
       });
     }
 
@@ -408,18 +419,29 @@ export class VectorService implements OnModuleInit {
         if (documentType && result.documentType !== documentType) {
           return false;
         }
-        // framework 필터
-        if (framework) {
-          const frameworks = result.frameworks.split(',').map((f) => f.trim());
-          if (!frameworks.includes(framework) && !frameworks.includes('all')) {
-            return false;
+        // framework 필터 (frameworks가 비어있으면 필터 적용 안 함)
+        if (framework && result.frameworks) {
+          const frameworks = result.frameworks
+            .split(',')
+            .map((f) => f.trim())
+            .filter((f) => f.length > 0);
+          // frameworks가 비어있거나 null이면 필터 적용 안 함 (모든 프레임워크 허용)
+          if (frameworks.length > 0) {
+            if (
+              !frameworks.includes(framework) &&
+              !frameworks.includes('all')
+            ) {
+              return false;
+            }
           }
         }
         return true;
       })
       .slice(0, topK) // 최종 결과를 topK로 제한
-      .map(({ libraryId: _unused1, frameworks: _unused2, ...result }) => {
+      .map(({ libraryId, frameworks, ...result }) => {
         // libraryId와 frameworks 필드 제거 (SearchResult 인터페이스에 없음)
+        void libraryId; // 사용하지 않지만 명시적으로 표시
+        void frameworks;
         return result;
       });
 
