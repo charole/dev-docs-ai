@@ -155,7 +155,12 @@ export class VectorService implements OnModuleInit {
       throw new Error(`Document not found: ${documentId}`);
     }
 
-    this.logger.log(`Vectorizing document: ${document.title}`);
+    const contentLength = document.content?.length || 0;
+    const estimatedChunks = Math.ceil(contentLength / (1500 - 200)); // chunkSize - chunkOverlap
+
+    this.logger.log(
+      `Vectorizing document: ${document.title} (${(contentLength / 1024).toFixed(2)} KB, estimated ~${estimatedChunks} chunks)`,
+    );
 
     const chunks = await this.textSplitter.splitDocuments([
       new LangDocument({
@@ -170,7 +175,9 @@ export class VectorService implements OnModuleInit {
       }),
     ]);
 
-    this.logger.log(`Split into ${chunks.length} chunks`);
+    this.logger.log(
+      `Split into ${chunks.length} chunks (content: ${(contentLength / 1024).toFixed(2)} KB, avg chunk: ${(contentLength / chunks.length).toFixed(0)} chars)`,
+    );
 
     if (this.vectorStoreType === 'pinecone') {
       await this.vectorizeWithPinecone(document, chunks);
