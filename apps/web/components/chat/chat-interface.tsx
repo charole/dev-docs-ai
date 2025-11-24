@@ -21,7 +21,11 @@ import rehypeHighlight from 'rehype-highlight';
 import {
   chat,
   parseStreamEvent,
+  getSessions,
+  getSession,
+  deleteSession,
   type ChatMessage,
+  type ChatSession,
   type Library,
   type StreamEvent,
 } from '../../lib/api';
@@ -45,6 +49,8 @@ export function ChatInterface({
   const [sessionId, setSessionId] = useState<string | undefined>(
     initialSessionId,
   );
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
   const [selectedLibrary, setSelectedLibrary] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
@@ -70,6 +76,78 @@ export function ChatInterface({
       }
     };
   }, []);
+
+  // 세션 목록 로드
+  useEffect(() => {
+    loadSessions();
+  }, []);
+
+  // 세션 ID가 변경되면 해당 세션의 메시지 로드
+  useEffect(() => {
+    if (sessionId) {
+      loadSessionMessages(sessionId);
+    } else {
+      setMessages([]);
+    }
+  }, [sessionId]);
+
+  const loadSessions = async () => {
+    try {
+      setIsLoadingSessions(true);
+      const sessionList = await getSessions();
+      setSessions(sessionList);
+    } catch (error) {
+      console.error('Failed to load sessions:', error);
+    } finally {
+      setIsLoadingSessions(false);
+    }
+  };
+
+  const loadSessionMessages = async (id: string) => {
+    try {
+      setIsLoading(true);
+      const session = await getSession(id);
+      if (session.messages) {
+        setMessages(
+          session.messages.map((msg) => ({
+            ...msg,
+            isStreaming: false,
+          })),
+        );
+      }
+    } catch (error) {
+      console.error('Failed to load session messages:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const startNewChat = () => {
+    setSessionId(undefined);
+    setMessages([]);
+    setInput('');
+  };
+
+  const handleSessionClick = async (id: string) => {
+    setSessionId(id);
+    setShowSidebar(false);
+  };
+
+  const handleDeleteSession = async (
+    e: React.MouseEvent,
+    id: string,
+  ) => {
+    e.stopPropagation();
+    try {
+      await deleteSession(id);
+      await loadSessions();
+      if (sessionId === id) {
+        startNewChat();
+      }
+    } catch (error) {
+      console.error('Failed to delete session:', error);
+    }
+  };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -142,7 +220,11 @@ export function ChatInterface({
 
             switch (event.type) {
               case 'session':
-                if (event.sessionId) setSessionId(event.sessionId);
+                if (event.sessionId) {
+                  setSessionId(event.sessionId);
+                  // 세션 생성 후 목록 새로고침
+                  loadSessions();
+                }
                 break;
               case 'sources':
                 currentSources = event.sources || [];
@@ -226,11 +308,6 @@ export function ChatInterface({
     }
   };
 
-  const startNewChat = () => {
-    setMessages([]);
-    setSessionId(undefined);
-    setShowSidebar(false);
-  };
 
   const QuickAction = ({
     icon: Icon,
@@ -281,9 +358,44 @@ export function ChatInterface({
           <div className="text-xs font-medium text-secondary px-3 py-2">
             최근 대화
           </div>
-          <div className="text-sm text-secondary text-center py-8">
-            대화 기록이 없습니다
-          </div>
+          {isLoadingSessions ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="w-5 h-5 animate-spin text-secondary" />
+            </div>
+          ) : sessions.length === 0 ? (
+            <div className="text-sm text-secondary text-center py-8">
+              대화 기록이 없습니다
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {sessions.map((session) => (
+                <div
+                  key={session.id}
+                  className={`group flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors ${
+                    sessionId === session.id
+                      ? 'bg-primary/10 text-primary'
+                      : 'hover:bg-card text-secondary'
+                  }`}
+                >
+                  <button
+                    onClick={() => handleSessionClick(session.id)}
+                    className="flex-1 text-left truncate"
+                  >
+                    {session.title ||
+                      session.messages?.[0]?.content?.substring(0, 30) ||
+                      '새 대화'}
+                  </button>
+                  <button
+                    onClick={(e) => handleDeleteSession(e, session.id)}
+                    className="opacity-0 group-hover:opacity-100 hover:text-destructive transition-opacity p-1"
+                    title="삭제"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="p-4 border-t border-border">
