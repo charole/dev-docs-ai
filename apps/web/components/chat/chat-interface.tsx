@@ -45,7 +45,6 @@ export function ChatInterface({
   const [sessionId, setSessionId] = useState<string | undefined>(
     initialSessionId,
   );
-  const [selectedFramework, setSelectedFramework] = useState<string>('react');
   const [selectedLibrary, setSelectedLibrary] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
@@ -112,9 +111,6 @@ export function ChatInterface({
       const response = await chat({
         sessionId,
         message: messageContent,
-        context: {
-          framework: selectedFramework,
-        },
         libraryFilter: selectedLibrary,
       });
 
@@ -319,20 +315,6 @@ export function ChatInterface({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="relative">
-              <select
-                value={selectedFramework}
-                onChange={(e) => setSelectedFramework(e.target.value)}
-                className="appearance-none bg-card border border-border rounded-lg px-3 py-2 pr-8 text-sm cursor-pointer hover:border-primary/50 transition-colors focus:outline-none focus:ring-2 focus:ring-primary/20"
-              >
-                <option value="react">React</option>
-                <option value="vue">Vue</option>
-                <option value="angular">Angular</option>
-                <option value="vanilla">Vanilla</option>
-              </select>
-              <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none text-secondary" />
-            </div>
-
             <div className="relative hidden sm:block">
               <select
                 value={selectedLibrary || ''}
@@ -570,22 +552,6 @@ export function ChatInterface({
             </div>
 
             <div className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium mb-2">
-                  기본 프레임워크
-                </label>
-                <select
-                  value={selectedFramework}
-                  onChange={(e) => setSelectedFramework(e.target.value)}
-                  className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-                >
-                  <option value="react">React</option>
-                  <option value="vue">Vue</option>
-                  <option value="angular">Angular</option>
-                  <option value="vanilla">Vanilla JS</option>
-                </select>
-              </div>
-
               <div>
                 <label className="block text-sm font-medium mb-2">
                   라이브러리 필터

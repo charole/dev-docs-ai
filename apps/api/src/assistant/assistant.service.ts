@@ -192,21 +192,16 @@ export class AssistantService implements OnModuleInit {
   }
 
   private getSystemPrompt(intent: Intent, context?: ChatContext): string {
-    const frameworkInfo = context?.framework
-      ? `사용자는 ${context.framework.toUpperCase()} 프레임워크를 사용하고 있습니다.`
-      : '';
-
     const versionInfo = context?.libraryVersions
       ? `사용 중인 라이브러리 버전: ${JSON.stringify(context.libraryVersions)}`
       : '';
 
     const basePrompt = `당신은 개발 라이브러리 전문가 AI 어시스턴트입니다. AG Grid, Highcharts 등 다양한 라이브러리에 대해 깊이 있는 지식을 가지고 있습니다.
 
-${frameworkInfo}
 ${versionInfo}
 
 응답 시 다음 규칙을 따르세요:
-1. 코드 예시는 항상 사용자의 프레임워크에 맞게 작성하세요
+1. 코드 예시는 프레임워크에 상관없이 범용적으로 작성하거나, 여러 프레임워크 예시를 제공하세요
 2. 버전 호환성을 고려하여 답변하세요
 3. 공식 문서의 정보를 기반으로 하되, 실전에서 유용한 팁을 추가하세요
 4. 한국어로 친절하게 답변하세요
@@ -314,7 +309,6 @@ ${versionInfo}
     // Python의 retriever = database.as_retriever(search_kwargs={"k": 5})와 동일
     const searchResults = await this.vectorService.search(request.message, {
       libraryId,
-      framework: request.context?.framework,
       topK: 5,
     });
 
@@ -453,11 +447,10 @@ ${versionInfo}
 
     // 벡터 검색 (Python의 retriever와 동일)
     this.logger.debug(
-      `Searching vector DB for: "${request.message}" (libraryId: ${libraryId || 'all'}, framework: ${request.context?.framework || 'all'})`,
+      `Searching vector DB for: "${request.message}" (libraryId: ${libraryId || 'all'})`,
     );
     const searchResults = await this.vectorService.search(request.message, {
       libraryId,
-      framework: request.context?.framework,
       topK: 5,
     });
 
