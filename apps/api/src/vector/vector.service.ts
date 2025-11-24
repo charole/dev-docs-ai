@@ -296,7 +296,71 @@ export class VectorService implements OnModuleInit {
   }
 
   /**
-   * 유사도 검색
+   * 쿼리 확장: 원본 쿼리에 관련 키워드 추가
+   * 예: "useMutation 사용방법" -> "useMutation 사용방법 mutation hook tanstack query"
+   */
+  private expandQuery(query: string): string {
+    // 간단한 키워드 추출 및 확장
+    const keywords = query.toLowerCase().split(/\s+/);
+    const expandedTerms: string[] = [];
+
+    // 원본 쿼리 유지
+    expandedTerms.push(query);
+
+    // 주요 키워드 추출 (한글 제외, 영어/숫자만)
+    const englishKeywords = keywords.filter((k) => /^[a-z0-9]+$/i.test(k));
+    if (englishKeywords.length > 0) {
+      expandedTerms.push(...englishKeywords);
+    }
+
+    // API 이름 패턴 감지 (camelCase, useXxx 등)
+    const apiPattern = /(use[A-Z]\w+|get[A-Z]\w+|set[A-Z]\w+)/g;
+    const apiMatches = query.match(apiPattern);
+    if (apiMatches) {
+      expandedTerms.push(...apiMatches);
+    }
+
+    return expandedTerms.join(' ');
+  }
+
+  /**
+   * 점수 부스팅: 제목이나 URL에 쿼리 키워드가 포함되면 점수 증가
+   */
+  private boostScore(
+    result: SearchResult,
+    query: string,
+    baseScore: number,
+  ): number {
+    let boostedScore = baseScore;
+    const queryLower = query.toLowerCase();
+    const titleLower = result.title.toLowerCase();
+    const urlLower = result.url.toLowerCase();
+
+    // 제목에 쿼리 키워드가 포함되면 +0.1
+    if (titleLower.includes(queryLower)) {
+      boostedScore += 0.1;
+    }
+
+    // URL에 쿼리 키워드가 포함되면 +0.05
+    if (urlLower.includes(queryLower)) {
+      boostedScore += 0.05;
+    }
+
+    // 제목에 주요 키워드가 정확히 일치하면 +0.15
+    const keywords = queryLower.split(/\s+/).filter((k) => k.length > 2);
+    for (const keyword of keywords) {
+      if (titleLower === keyword || titleLower.includes(` ${keyword} `)) {
+        boostedScore += 0.15;
+        break;
+      }
+    }
+
+    // 최대 1.0으로 제한
+    return Math.min(boostedScore, 1.0);
+  }
+
+  /**
+   * 유사도 검색 (개선된 버전)
    * @param libraryId libraryName 대신 libraryId 사용 (documents 테이블과 일관성)
    */
   async search(
@@ -308,11 +372,36 @@ export class VectorService implements OnModuleInit {
       topK?: number;
     } = {},
   ): Promise<SearchResult[]> {
+    // 쿼리 확장
+    const expandedQuery = this.expandQuery(query);
+
+    // 더 많은 후보를 가져와서 rerank (topK * 2)
+    const searchTopK = (options.topK || 5) * 2;
+
+    let results: SearchResult[];
     if (this.vectorStoreType === 'pinecone') {
-      return this.searchWithPinecone(query, options);
+      results = await this.searchWithPinecone(expandedQuery, {
+        ...options,
+        topK: searchTopK,
+      });
     } else {
-      return this.searchWithChroma(query, options);
+      results = await this.searchWithChroma(expandedQuery, {
+        ...options,
+        topK: searchTopK,
+      });
     }
+
+    // 점수 부스팅 적용
+    const boostedResults = results.map((result) => ({
+      ...result,
+      score: this.boostScore(result, query, result.score),
+    }));
+
+    // 점수 기준으로 재정렬
+    boostedResults.sort((a, b) => b.score - a.score);
+
+    // 최종 topK만 반환
+    return boostedResults.slice(0, options.topK || 5);
   }
 
   private async searchWithPinecone(
