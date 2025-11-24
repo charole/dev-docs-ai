@@ -297,9 +297,23 @@ ${versionInfo}
     // 의도 감지
     const intent = this.detectIntent(request.message);
 
+    // libraryName을 libraryId로 변환
+    let libraryId: string | undefined;
+    if (request.libraryFilter) {
+      const library = await this.libraryRepository.findOne({
+        where: { name: request.libraryFilter },
+      });
+      libraryId = library?.id;
+      if (!libraryId) {
+        this.logger.warn(
+          `Library not found: ${request.libraryFilter}, searching without library filter`,
+        );
+      }
+    }
+
     // Python의 retriever = database.as_retriever(search_kwargs={"k": 5})와 동일
     const searchResults = await this.vectorService.search(request.message, {
-      libraryName: request.libraryFilter,
+      libraryId,
       framework: request.context?.framework,
       topK: 5,
     });
@@ -423,12 +437,26 @@ ${versionInfo}
 
     const intent = this.detectIntent(request.message);
 
+    // libraryName을 libraryId로 변환
+    let libraryId: string | undefined;
+    if (request.libraryFilter) {
+      const library = await this.libraryRepository.findOne({
+        where: { name: request.libraryFilter },
+      });
+      libraryId = library?.id;
+      if (!libraryId) {
+        this.logger.warn(
+          `Library not found: ${request.libraryFilter}, searching without library filter`,
+        );
+      }
+    }
+
     // 벡터 검색 (Python의 retriever와 동일)
     this.logger.debug(
-      `Searching vector DB for: "${request.message}" (library: ${request.libraryFilter || 'all'}, framework: ${request.context?.framework || 'all'})`,
+      `Searching vector DB for: "${request.message}" (libraryId: ${libraryId || 'all'}, framework: ${request.context?.framework || 'all'})`,
     );
     const searchResults = await this.vectorService.search(request.message, {
-      libraryName: request.libraryFilter,
+      libraryId,
       framework: request.context?.framework,
       topK: 5,
     });
@@ -545,9 +573,18 @@ ${versionInfo}
       framework?: string;
     } = {},
   ): Promise<{ answer: string; sources: string[] }> {
+    // libraryName을 libraryId로 변환
+    let libraryId: string | undefined;
+    if (options.libraryName) {
+      const library = await this.libraryRepository.findOne({
+        where: { name: options.libraryName },
+      });
+      libraryId = library?.id;
+    }
+
     // 검색
     const searchResults = await this.vectorService.search(question, {
-      libraryName: options.libraryName,
+      libraryId,
       framework: options.framework,
       topK: 5,
     });
@@ -605,9 +642,15 @@ ${versionInfo}
     libraryName: string,
     framework: string,
   ): Promise<string> {
+    // libraryName을 libraryId로 변환
+    const library = await this.libraryRepository.findOne({
+      where: { name: libraryName },
+    });
+    const libraryId = library?.id;
+
     const searchResults = await this.vectorService.search(
       `best practices ${libraryName} code patterns`,
-      { libraryName, framework, documentType: 'best-practice', topK: 3 },
+      { libraryId, framework, documentType: 'best-practice', topK: 3 },
     );
 
     const context = searchResults.map((result) => result.content).join('\n\n');
@@ -646,10 +689,16 @@ ${code}
     toVersion: string,
     framework: string,
   ): Promise<string> {
+    // libraryName을 libraryId로 변환
+    const library = await this.libraryRepository.findOne({
+      where: { name: libraryName },
+    });
+    const libraryId = library?.id;
+
     // 1. 벡터 검색으로 관련 문서 찾기
     const searchResults = await this.vectorService.search(
       `${libraryName} migration upgrade changelog ${fromVersion} ${toVersion}`,
-      { libraryName, documentType: 'migration', topK: 5 },
+      { libraryId, documentType: 'migration', topK: 5 },
     );
     const docContext = searchResults
       .map((result) => result.content)
@@ -822,8 +871,22 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
     framework?: string,
     topK: number = 5,
   ) {
+    // libraryName을 libraryId로 변환
+    let libraryId: string | undefined;
+    if (libraryName) {
+      const library = await this.libraryRepository.findOne({
+        where: { name: libraryName },
+      });
+      libraryId = library?.id;
+      if (!libraryId) {
+        this.logger.warn(
+          `[DEBUG] Library not found: ${libraryName}, searching without library filter`,
+        );
+      }
+    }
+
     this.logger.log(
-      `[DEBUG] Vector search: query="${query}", library=${libraryName || 'all'}, framework=${framework || 'all'}, topK=${topK}`,
+      `[DEBUG] Vector search: query="${query}", libraryId=${libraryId || 'all'}, framework=${framework || 'all'}, topK=${topK}`,
     );
 
     // 1. 필터 없이 전체 검색 시도
@@ -837,13 +900,13 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
 
     // 2. 필터 적용 검색
     const searchResults = await this.vectorService.search(query, {
-      libraryName,
+      libraryId,
       framework,
       topK,
     });
 
     this.logger.log(
-      `[DEBUG] Found ${searchResults.length} results with filters (library: ${libraryName || 'all'}, framework: ${framework || 'all'})`,
+      `[DEBUG] Found ${searchResults.length} results with filters (libraryId: ${libraryId || 'all'}, framework: ${framework || 'all'})`,
     );
 
     // 3. 사용 가능한 라이브러리 목록 확인
@@ -857,7 +920,7 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
 
     return {
       query,
-      filters: { libraryName, framework, topK },
+      filters: { libraryName, libraryId, framework, topK },
       results: searchResults.map((result) => ({
         documentId: result.documentId,
         title: result.title,
@@ -876,6 +939,7 @@ ${conflicts.map((c) => `- [${c.severity}] ${c.api}: ${c.issue}`).join('\n')}
         resultsWithoutFilters: searchResultsAll.length,
         availableLibraries,
         requestedLibrary: libraryName,
+        resolvedLibraryId: libraryId,
         libraryMatch: libraryName
           ? availableLibraries.includes(libraryName)
           : null,

@@ -297,11 +297,12 @@ export class VectorService implements OnModuleInit {
 
   /**
    * 유사도 검색
+   * @param libraryId libraryName 대신 libraryId 사용 (documents 테이블과 일관성)
    */
   async search(
     query: string,
     options: {
-      libraryName?: string;
+      libraryId?: string;
       framework?: string;
       documentType?: string;
       topK?: number;
@@ -317,7 +318,7 @@ export class VectorService implements OnModuleInit {
   private async searchWithPinecone(
     query: string,
     options: {
-      libraryName?: string;
+      libraryId?: string;
       framework?: string;
       documentType?: string;
       topK?: number;
@@ -325,11 +326,11 @@ export class VectorService implements OnModuleInit {
   ): Promise<SearchResult[]> {
     if (!this.pineconeIndex) throw new Error('Pinecone not initialized');
 
-    const { libraryName, framework, documentType, topK = 5 } = options;
+    const { libraryId, framework, documentType, topK = 5 } = options;
     const queryEmbedding = await this.embeddings.embedQuery(query);
 
     const filter: Record<string, string> = {};
-    if (libraryName) filter.libraryName = libraryName;
+    if (libraryId) filter.libraryId = libraryId;
     if (documentType) filter.documentType = documentType;
 
     const results = await this.pineconeIndex.query({
@@ -362,7 +363,7 @@ export class VectorService implements OnModuleInit {
   private async searchWithChroma(
     query: string,
     options: {
-      libraryName?: string;
+      libraryId?: string;
       framework?: string;
       documentType?: string;
       topK?: number;
@@ -370,40 +371,57 @@ export class VectorService implements OnModuleInit {
   ): Promise<SearchResult[]> {
     if (!this.chromaStore) throw new Error('Chroma not initialized');
 
-    const { libraryName, framework, documentType, topK = 5 } = options;
+    const { libraryId, framework, documentType, topK = 5 } = options;
 
     // Chroma 필터 구성
     const whereFilter: Record<string, string> = {};
-    if (libraryName) whereFilter.libraryName = libraryName;
+    if (libraryId) whereFilter.libraryId = libraryId;
     if (documentType) whereFilter.documentType = documentType;
+
+    // 필터가 있으면 더 많이 가져와서 필터링 (Chroma 필터가 제대로 작동하지 않을 수 있음)
+    const searchTopK = libraryId || documentType || framework ? topK * 3 : topK;
 
     const results = await this.chromaStore.similaritySearchWithScore(
       query,
-      topK,
-      Object.keys(whereFilter).length > 0 ? whereFilter : undefined,
+      searchTopK,
     );
 
-    let searchResults = results.map(([doc, score]) => ({
-      documentId: (doc.metadata?.documentId as string) || '',
-      libraryName: (doc.metadata?.libraryName as string) || '',
-      title: (doc.metadata?.title as string) || '',
-      url: (doc.metadata?.url as string) || '',
-      content: doc.pageContent,
-      score: 1 - score, // Chroma는 거리를 반환하므로 유사도로 변환
-      documentType: (doc.metadata?.documentType as string) || '',
-    }));
-
-    // 프레임워크 필터링
-    if (framework) {
-      searchResults = searchResults.filter((result) => {
-        const doc = results.find(
-          ([d]) => d.metadata?.documentId === result.documentId,
-        );
-        const frameworks =
-          ((doc?.[0].metadata?.frameworks as string) || '').split(',') || [];
-        return frameworks.includes(framework) || frameworks.includes('all');
+    // 클라이언트 측 필터링
+    const searchResults = results
+      .map(([doc, score]) => ({
+        documentId: (doc.metadata?.documentId as string) || '',
+        libraryId: (doc.metadata?.libraryId as string) || '',
+        libraryName: (doc.metadata?.libraryName as string) || '',
+        title: (doc.metadata?.title as string) || '',
+        url: (doc.metadata?.url as string) || '',
+        content: doc.pageContent,
+        score: 1 - score, // Chroma는 거리를 반환하므로 유사도로 변환
+        documentType: (doc.metadata?.documentType as string) || '',
+        frameworks: (doc.metadata?.frameworks as string) || '',
+      }))
+      .filter((result) => {
+        // libraryId 필터
+        if (libraryId && result.libraryId !== libraryId) {
+          return false;
+        }
+        // documentType 필터
+        if (documentType && result.documentType !== documentType) {
+          return false;
+        }
+        // framework 필터
+        if (framework) {
+          const frameworks = result.frameworks.split(',').map((f) => f.trim());
+          if (!frameworks.includes(framework) && !frameworks.includes('all')) {
+            return false;
+          }
+        }
+        return true;
+      })
+      .slice(0, topK) // 최종 결과를 topK로 제한
+      .map(({ libraryId: _unused1, frameworks: _unused2, ...result }) => {
+        // libraryId와 frameworks 필드 제거 (SearchResult 인터페이스에 없음)
+        return result;
       });
-    }
 
     return searchResults;
   }
@@ -414,7 +432,7 @@ export class VectorService implements OnModuleInit {
   async advancedSearch(
     queries: string[],
     options: {
-      libraryName?: string;
+      libraryId?: string;
       framework?: string;
       topK?: number;
     } = {},
