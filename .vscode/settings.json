@@ -5,6 +5,7 @@
     "kwargs",
     "langchain",
     "mydb",
+    "rerank",
     "textsplitters",
     "Treegraph",
     "Turborepo",

@@ -162,9 +162,12 @@ export class VectorService implements OnModuleInit {
       `Vectorizing document: ${document.title} (${(contentLength / 1024).toFixed(2)} KB, estimated ~${estimatedChunks} chunks)`,
     );
 
+    // Chunk에 제목과 컨텍스트 정보 추가 (검색 정확도 향상)
+    const contentWithContext = `Title: ${document.title}\n\n${document.content}`;
+
     const chunks = await this.textSplitter.splitDocuments([
       new LangDocument({
-        pageContent: document.content,
+        pageContent: contentWithContext,
         metadata: {
           documentId: document.id,
           title: document.title,
@@ -296,16 +299,61 @@ export class VectorService implements OnModuleInit {
   }
 
   /**
+   * 쿼리 전처리: 정규화 및 불용어 제거
+   */
+  private preprocessQuery(query: string): string {
+    // 공백 정규화
+    let normalized = query.trim().replace(/\s+/g, ' ');
+
+    // 한글 조사/어미 제거 (간단한 버전)
+    // "서버에서 사용하기" -> "서버 사용"
+    const koreanParticles = /[은는이가을를에서의과와도로부터까지]/g;
+    normalized = normalized.replace(koreanParticles, ' ');
+
+    // 불용어 제거 (한글)
+    const stopWords = [
+      '방법',
+      '사용',
+      '하기',
+      '하는',
+      '하는데',
+      '하려면',
+      '할',
+      '해',
+      '이',
+      '가',
+      '을',
+      '를',
+      '의',
+      '에',
+      '에서',
+    ];
+    const words = normalized.split(/\s+/);
+    const filteredWords = words.filter(
+      (word) => word.length > 1 && !stopWords.includes(word),
+    );
+    normalized = filteredWords.join(' ');
+
+    return normalized.trim() || query; // 빈 문자열이면 원본 반환
+  }
+
+  /**
    * 쿼리 확장: 원본 쿼리에 관련 키워드 추가
    * 예: "useMutation 사용방법" -> "useMutation 사용방법 mutation hook tanstack query"
    */
   private expandQuery(query: string): string {
-    // 간단한 키워드 추출 및 확장
-    const keywords = query.toLowerCase().split(/\s+/);
     const expandedTerms: string[] = [];
 
     // 원본 쿼리 유지
     expandedTerms.push(query);
+
+    // 전처리된 쿼리 추가
+    const preprocessed = this.preprocessQuery(query);
+    if (preprocessed !== query) {
+      expandedTerms.push(preprocessed);
+    }
+
+    const keywords = query.toLowerCase().split(/\s+/);
 
     // 주요 키워드 추출 (한글 제외, 영어/숫자만)
     const englishKeywords = keywords.filter((k) => /^[a-z0-9]+$/i.test(k));
@@ -314,17 +362,67 @@ export class VectorService implements OnModuleInit {
     }
 
     // API 이름 패턴 감지 (camelCase, useXxx 등)
-    const apiPattern = /(use[A-Z]\w+|get[A-Z]\w+|set[A-Z]\w+)/g;
+    const apiPattern =
+      /(use[A-Z]\w+|get[A-Z]\w+|set[A-Z]\w+|create[A-Z]\w+|update[A-Z]\w+|delete[A-Z]\w+)/gi;
     const apiMatches = query.match(apiPattern);
     if (apiMatches) {
-      expandedTerms.push(...apiMatches);
+      expandedTerms.push(...apiMatches.map((m) => m.toLowerCase()));
+    }
+
+    // 한글 키워드에서 의미 있는 단어 추출 (2글자 이상)
+    const koreanWords = keywords.filter(
+      (k) => /[\u3131-\uD79D]/.test(k) && k.length >= 2,
+    );
+    if (koreanWords.length > 0) {
+      expandedTerms.push(...koreanWords);
     }
 
     return expandedTerms.join(' ');
   }
 
   /**
-   * 점수 부스팅: 제목이나 URL에 쿼리 키워드가 포함되면 점수 증가
+   * 키워드 매칭 점수 계산 (하이브리드 검색용)
+   */
+  private calculateKeywordScore(text: string, query: string): number {
+    const textLower = text.toLowerCase();
+    const queryLower = query.toLowerCase();
+    let score = 0;
+
+    // 전체 쿼리 포함
+    if (textLower.includes(queryLower)) {
+      score += 0.3;
+    }
+
+    // 개별 키워드 매칭
+    const keywords = queryLower
+      .split(/\s+/)
+      .filter((k) => k.length > 1)
+      .filter((k) => !/^[은는이가을를에서의과와도로부터까지]$/.test(k)); // 조사 제외
+
+    let matchedKeywords = 0;
+    for (const keyword of keywords) {
+      if (textLower.includes(keyword)) {
+        matchedKeywords++;
+        // 정확한 단어 경계 매칭 (더 높은 점수)
+        const wordBoundaryRegex = new RegExp(`\\b${keyword}\\b`, 'i');
+        if (wordBoundaryRegex.test(textLower)) {
+          score += 0.2;
+        } else {
+          score += 0.1;
+        }
+      }
+    }
+
+    // 모든 키워드가 매칭되면 보너스
+    if (matchedKeywords === keywords.length && keywords.length > 0) {
+      score += 0.2;
+    }
+
+    return Math.min(score, 1.0);
+  }
+
+  /**
+   * 점수 부스팅: 제목, URL, 내용에 쿼리 키워드가 포함되면 점수 증가 (하이브리드 검색)
    */
   private boostScore(
     result: SearchResult,
@@ -332,27 +430,30 @@ export class VectorService implements OnModuleInit {
     baseScore: number,
   ): number {
     let boostedScore = baseScore;
-    const queryLower = query.toLowerCase();
-    const titleLower = result.title.toLowerCase();
-    const urlLower = result.url.toLowerCase();
 
-    // 제목에 쿼리 키워드가 포함되면 +0.1
-    if (titleLower.includes(queryLower)) {
-      boostedScore += 0.1;
-    }
+    // 제목 키워드 매칭 점수
+    const titleScore = this.calculateKeywordScore(result.title, query);
+    boostedScore += titleScore * 0.3; // 제목 매칭은 높은 가중치
 
-    // URL에 쿼리 키워드가 포함되면 +0.05
-    if (urlLower.includes(queryLower)) {
-      boostedScore += 0.05;
-    }
+    // URL 키워드 매칭 점수
+    const urlScore = this.calculateKeywordScore(result.url, query);
+    boostedScore += urlScore * 0.15;
 
-    // 제목에 주요 키워드가 정확히 일치하면 +0.15
-    const keywords = queryLower.split(/\s+/).filter((k) => k.length > 2);
-    for (const keyword of keywords) {
-      if (titleLower === keyword || titleLower.includes(` ${keyword} `)) {
+    // 내용 키워드 매칭 점수 (처음 500자만)
+    const contentPreview = result.content.substring(0, 500);
+    const contentScore = this.calculateKeywordScore(contentPreview, query);
+    boostedScore += contentScore * 0.1;
+
+    // documentType에 따른 부스팅
+    if (result.documentType === 'api-reference') {
+      // API 레퍼런스는 정확한 매칭에 더 높은 점수
+      const apiPattern = /(use[A-Z]\w+|get[A-Z]\w+|set[A-Z]\w+)/i;
+      if (apiPattern.test(query) && apiPattern.test(result.title)) {
         boostedScore += 0.15;
-        break;
       }
+    } else if (result.documentType === 'guide') {
+      // 가이드는 일반적으로 더 유용
+      boostedScore += 0.05;
     }
 
     // 최대 1.0으로 제한
@@ -360,7 +461,7 @@ export class VectorService implements OnModuleInit {
   }
 
   /**
-   * 유사도 검색 (개선된 버전)
+   * 유사도 검색 (개선된 버전 - 하이브리드 검색)
    * @param libraryId libraryName 대신 libraryId 사용 (documents 테이블과 일관성)
    */
   async search(
@@ -372,27 +473,48 @@ export class VectorService implements OnModuleInit {
       topK?: number;
     } = {},
   ): Promise<SearchResult[]> {
-    // 쿼리 확장
+    // 쿼리 확장 (원본 + 전처리 + 키워드 추출)
     const expandedQuery = this.expandQuery(query);
 
-    // 더 많은 후보를 가져와서 rerank (topK * 2)
-    const searchTopK = (options.topK || 5) * 2;
+    // 더 많은 후보를 가져와서 rerank (topK * 3으로 증가)
+    const searchTopK = (options.topK || 5) * 3;
 
-    let results: SearchResult[];
-    if (this.vectorStoreType === 'pinecone') {
-      results = await this.searchWithPinecone(expandedQuery, {
-        ...options,
-        topK: searchTopK,
-      });
-    } else {
-      results = await this.searchWithChroma(expandedQuery, {
-        ...options,
-        topK: searchTopK,
-      });
+    // 원본 쿼리와 확장 쿼리 모두로 검색 (다중 쿼리 전략)
+    const queries = [expandedQuery];
+    // 원본 쿼리가 확장 쿼리와 다르면 추가
+    if (query !== expandedQuery) {
+      queries.push(query);
     }
 
-    // 점수 부스팅 적용
-    const boostedResults = results.map((result) => ({
+    // 모든 쿼리로 검색하고 결과 병합
+    const allResults: SearchResult[] = [];
+    for (const searchQuery of queries) {
+      let results: SearchResult[];
+      if (this.vectorStoreType === 'pinecone') {
+        results = await this.searchWithPinecone(searchQuery, {
+          ...options,
+          topK: searchTopK,
+        });
+      } else {
+        results = await this.searchWithChroma(searchQuery, {
+          ...options,
+          topK: searchTopK,
+        });
+      }
+      allResults.push(...results);
+    }
+
+    // 중복 제거 (documentId 기준)
+    const uniqueResults = new Map<string, SearchResult>();
+    for (const result of allResults) {
+      const existing = uniqueResults.get(result.documentId);
+      if (!existing || result.score > existing.score) {
+        uniqueResults.set(result.documentId, result);
+      }
+    }
+
+    // 점수 부스팅 적용 (하이브리드: 벡터 유사도 + 키워드 매칭)
+    const boostedResults = Array.from(uniqueResults.values()).map((result) => ({
       ...result,
       score: this.boostScore(result, query, result.score),
     }));
