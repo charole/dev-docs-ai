@@ -236,7 +236,7 @@ export default function HomePage() {
 
         {/* Footer */}
         <footer className="text-center text-sm text-secondary pt-8 border-t border-border">
-          <p>SSU Portfolio Project · Open Source</p>
+          <p>SSU 고급 웹프로글래밍 · 이건희</p>
         </footer>
       </div>
     </div>
