@@ -51,6 +51,7 @@ export function ChatInterface({
   );
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false); // 스트리밍 중 플래그
   const [selectedLibrary, setSelectedLibrary] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
@@ -82,14 +83,19 @@ export function ChatInterface({
     loadSessions();
   }, []);
 
-  // 세션 ID가 변경되면 해당 세션의 메시지 로드
+  // 세션 ID가 변경되면 해당 세션의 메시지 로드 (스트리밍 중이 아닐 때만)
   useEffect(() => {
+    // 스트리밍 중이면 메시지를 로드하지 않음 (스트리밍 메시지가 덮어씌워지는 것을 방지)
+    if (isStreaming) {
+      return;
+    }
+
     if (sessionId) {
       loadSessionMessages(sessionId);
     } else {
       setMessages([]);
     }
-  }, [sessionId]);
+  }, [sessionId, isStreaming]);
 
   const loadSessions = async () => {
     try {
@@ -178,6 +184,7 @@ export function ChatInterface({
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
     setInput('');
     setIsLoading(true);
+    setIsStreaming(true); // 스트리밍 시작
 
     // 이전 요청 취소
     if (abortControllerRef.current) {
@@ -204,7 +211,10 @@ export function ChatInterface({
 
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          setIsStreaming(false); // 스트리밍 종료
+          break;
+        }
 
         buffer += decoder.decode(value, { stream: true });
 
@@ -220,10 +230,12 @@ export function ChatInterface({
 
             switch (event.type) {
               case 'session':
-                if (event.sessionId) {
+                if (event.sessionId && event.sessionId !== sessionId) {
+                  // 세션 ID가 변경되었지만 스트리밍 중이므로 메시지는 로드하지 않음
+                  // (스트리밍 메시지가 덮어씌워지는 것을 방지)
                   setSessionId(event.sessionId);
-                  // 세션 생성 후 목록 새로고침
-                  loadSessions();
+                  // 세션 생성 후 목록 새로고침 (비동기로 처리)
+                  setTimeout(() => loadSessions(), 100);
                 }
                 break;
               case 'sources':
@@ -249,6 +261,7 @@ export function ChatInterface({
                 }
                 break;
               case 'done':
+                setIsStreaming(false); // 스트리밍 종료
                 setMessages((prev) => {
                   const newMessages = [...prev];
                   const lastMessage = newMessages[newMessages.length - 1];
@@ -266,6 +279,8 @@ export function ChatInterface({
                   }
                   return newMessages;
                 });
+                // 스트리밍 종료 후 세션 목록 새로고침
+                loadSessions();
                 break;
               case 'error':
                 throw new Error(event.error);
