@@ -196,14 +196,6 @@ export default async function VersionDetailPage({
 
         {/* Header */}
         <header className="space-y-6">
-          <Link
-            href={`/versions/${library}`}
-            className="inline-flex items-center gap-2 text-sm text-secondary hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            {detail.library.displayName} 버전 목록
-          </Link>
-
           <div>
             <h1 className="text-4xl font-bold">
               {detail.library.displayName}{' '}
