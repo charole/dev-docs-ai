@@ -75,7 +75,15 @@ async function fetchWithRetry(
  */
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    let errorData: any;
+    let errorData:
+      | {
+          message?: string | string[];
+          error?: string;
+          path?: string;
+          method?: string;
+          timestamp?: string;
+        }
+      | undefined;
     try {
       errorData = await response.json();
     } catch {

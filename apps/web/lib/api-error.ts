@@ -14,7 +14,16 @@ export class ApiError extends Error {
     Object.setPrototypeOf(this, ApiError.prototype);
   }
 
-  static fromResponse(response: Response, errorData?: any): ApiError {
+  static fromResponse(
+    response: Response,
+    errorData?: {
+      message?: string | string[];
+      error?: string;
+      path?: string;
+      method?: string;
+      timestamp?: string;
+    },
+  ): ApiError {
     const statusCode = response.status;
     let message = 'An error occurred';
 

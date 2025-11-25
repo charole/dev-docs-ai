@@ -302,9 +302,9 @@ export function ChatInterface({
         console.log('Request aborted');
         return;
       }
-      
+
       console.error('Chat error:', error);
-      
+
       // ApiError인 경우 사용자 친화적인 메시지 표시
       let errorMessage = '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.';
       if (error instanceof Error) {
@@ -315,7 +315,7 @@ export function ChatInterface({
           errorMessage = error.message;
         }
       }
-      
+
       setMessages((prev) => {
         const newMessages = [...prev];
         const lastMessage = newMessages[newMessages.length - 1];
