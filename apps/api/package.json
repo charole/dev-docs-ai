@@ -31,6 +31,8 @@
     "@trpc/server": "^11.0.0",
     "cheerio": "^1.1.2",
     "chromadb": "^3.1.6",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.3",
     "langchain": "^1.1.4",
     "pg": "^8.16.3",
     "puppeteer": "^24.32.0",

@@ -81,6 +81,14 @@ export default function HomePage() {
         });
       } catch (e) {
         console.error('Failed to fetch data:', e);
+        // 에러 발생 시에도 기본값 설정하여 UI가 깨지지 않도록
+        setLibraries([]);
+        setStats({
+          documentVectors: 0,
+          issueVectors: 0,
+          totalVectors: 0,
+          storeType: 'unknown',
+        });
       } finally {
         setLoading(false);
       }

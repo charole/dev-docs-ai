@@ -7,6 +7,7 @@ import {
   Body,
   Res,
   HttpStatus,
+  HttpException,
 } from '@nestjs/common';
 import { Response } from 'express';
 import {
@@ -14,6 +15,15 @@ import {
   ChatRequest,
   ChatContext,
 } from './assistant.service';
+import {
+  ChatRequestDto,
+  ChatContextDto,
+} from '../common/dto/chat-request.dto';
+import {
+  AnalyzeCodeDto,
+  MigrationGuideDto,
+  AnalyzeMigrationDto,
+} from '../common/dto/analyze-code.dto';
 
 @Controller('assistant')
 export class AssistantController {
@@ -31,31 +41,47 @@ export class AssistantController {
 
   @Get('sessions/:sessionId')
   async getSession(@Param('sessionId') sessionId: string) {
+    if (!sessionId || sessionId.trim().length === 0) {
+      throw new HttpException('Session ID is required', HttpStatus.BAD_REQUEST);
+    }
     const session = await this.assistantService.getSession(sessionId);
     if (!session) {
-      return { error: 'Session not found' };
+      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
     }
     return session;
   }
 
   @Post('sessions')
-  async createSession(@Body() body: { context?: ChatContext }) {
+  async createSession(@Body() body: { context?: ChatContextDto }) {
     return this.assistantService.createSession(body.context);
   }
 
   @Delete('sessions/:sessionId')
   async deleteSession(@Param('sessionId') sessionId: string) {
-    await this.assistantService.deleteSession(sessionId);
+    if (!sessionId || sessionId.trim().length === 0) {
+      throw new HttpException('Session ID is required', HttpStatus.BAD_REQUEST);
+    }
+    const deleted = await this.assistantService.deleteSession(sessionId);
+    if (!deleted) {
+      throw new HttpException('Session not found', HttpStatus.NOT_FOUND);
+    }
     return { success: true };
   }
 
   @Post('chat')
-  async chat(@Body() request: ChatRequest) {
-    return this.assistantService.chat(request);
+  async chat(@Body() request: ChatRequestDto) {
+    // DTO를 ChatRequest로 변환
+    const chatRequest: ChatRequest = {
+      sessionId: request.sessionId,
+      message: request.message,
+      context: request.context as ChatContext,
+      libraryFilter: request.libraryFilter,
+    };
+    return this.assistantService.chat(chatRequest);
   }
 
   @Post('chat/stream')
-  async chatStream(@Body() request: ChatRequest, @Res() res: Response) {
+  async chatStream(@Body() request: ChatRequestDto, @Res() res: Response) {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -63,7 +89,14 @@ export class AssistantController {
     res.status(HttpStatus.OK);
 
     try {
-      for await (const chunk of this.assistantService.chatStream(request)) {
+      // DTO를 ChatRequest로 변환
+      const chatRequest: ChatRequest = {
+        sessionId: request.sessionId,
+        message: request.message,
+        context: request.context as ChatContext,
+        libraryFilter: request.libraryFilter,
+      };
+      for await (const chunk of this.assistantService.chatStream(chatRequest)) {
         res.write(chunk);
       }
     } catch (error) {
@@ -78,14 +111,7 @@ export class AssistantController {
   }
 
   @Post('analyze-code')
-  async analyzeCode(
-    @Body()
-    body: {
-      code: string;
-      libraryName: string;
-      framework: string;
-    },
-  ) {
+  async analyzeCode(@Body() body: AnalyzeCodeDto) {
     const analysis = await this.assistantService.analyzeCode(
       body.code,
       body.libraryName,
@@ -95,15 +121,7 @@ export class AssistantController {
   }
 
   @Post('migration-guide')
-  async getMigrationGuide(
-    @Body()
-    body: {
-      libraryName: string;
-      fromVersion: string;
-      toVersion: string;
-      framework: string;
-    },
-  ) {
+  async getMigrationGuide(@Body() body: MigrationGuideDto) {
     const guide = await this.assistantService.getMigrationGuide(
       body.libraryName,
       body.fromVersion,
@@ -114,16 +132,7 @@ export class AssistantController {
   }
 
   @Post('analyze-migration')
-  async analyzeMigration(
-    @Body()
-    body: {
-      libraryName: string;
-      fromVersion: string;
-      toVersion: string;
-      framework: string;
-      code: string;
-    },
-  ) {
+  async analyzeMigration(@Body() body: AnalyzeMigrationDto) {
     return this.assistantService.analyzeCodeForMigration(
       body.libraryName,
       body.fromVersion,

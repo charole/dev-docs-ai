@@ -132,8 +132,11 @@ export class AssistantService implements OnModuleInit {
     });
   }
 
-  async deleteSession(sessionId: string): Promise<void> {
-    await this.sessionRepository.update(sessionId, { isActive: false });
+  async deleteSession(sessionId: string): Promise<boolean> {
+    const result = await this.sessionRepository.update(sessionId, {
+      isActive: false,
+    });
+    return (result.affected ?? 0) > 0;
   }
 
   private detectIntent(message: string): Intent {

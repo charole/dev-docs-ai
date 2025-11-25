@@ -29,6 +29,7 @@ import {
   type Library,
   type StreamEvent,
 } from '../../lib/api';
+import { ApiError } from '../../lib/api-error';
 
 interface Message extends ChatMessage {
   isStreaming?: boolean;
@@ -104,6 +105,11 @@ export function ChatInterface({
       setSessions(sessionList);
     } catch (error) {
       console.error('Failed to load sessions:', error);
+      // 사용자에게 알림 (선택적)
+      if (error instanceof ApiError) {
+        // 필요시 토스트 메시지 표시
+        console.warn('Session load error:', error.userMessage);
+      }
     } finally {
       setIsLoadingSessions(false);
     }
@@ -123,6 +129,11 @@ export function ChatInterface({
       }
     } catch (error) {
       console.error('Failed to load session messages:', error);
+      if (error instanceof ApiError && error.statusCode === 404) {
+        // 세션이 없으면 새로 시작
+        setSessionId(undefined);
+        setMessages([]);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -139,10 +150,7 @@ export function ChatInterface({
     setShowSidebar(false);
   };
 
-  const handleDeleteSession = async (
-    e: React.MouseEvent,
-    id: string,
-  ) => {
+  const handleDeleteSession = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
     try {
       await deleteSession(id);
@@ -294,7 +302,20 @@ export function ChatInterface({
         console.log('Request aborted');
         return;
       }
+      
       console.error('Chat error:', error);
+      
+      // ApiError인 경우 사용자 친화적인 메시지 표시
+      let errorMessage = '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.';
+      if (error instanceof Error) {
+        // ApiError의 userMessage 사용
+        if ('userMessage' in error && typeof error.userMessage === 'string') {
+          errorMessage = error.userMessage;
+        } else if (error.message) {
+          errorMessage = error.message;
+        }
+      }
+      
       setMessages((prev) => {
         const newMessages = [...prev];
         const lastMessage = newMessages[newMessages.length - 1];
@@ -305,7 +326,7 @@ export function ChatInterface({
         ) {
           newMessages[newMessages.length - 1] = {
             ...lastMessage,
-            content: '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.',
+            content: errorMessage,
             isStreaming: false,
           };
         }
@@ -323,7 +344,6 @@ export function ChatInterface({
       handleSubmit();
     }
   };
-
 
   const QuickAction = ({
     icon: Icon,
@@ -589,7 +609,8 @@ export function ChatInterface({
                             <div className="flex items-center gap-2 mb-2">
                               <Sparkles className="w-3.5 h-3.5 text-primary" />
                               <span className="text-xs font-medium text-secondary">
-                                벡터DB에서 참조한 문서 ({message.sources.length}개)
+                                벡터DB에서 참조한 문서 ({message.sources.length}
+                                개)
                               </span>
                             </div>
                             <div className="flex flex-wrap gap-2">
@@ -607,7 +628,8 @@ export function ChatInterface({
                                   </span>
                                   {source.relevanceScore && (
                                     <span className="text-[10px] text-secondary">
-                                      ({Math.round(source.relevanceScore * 100)}%)
+                                      ({Math.round(source.relevanceScore * 100)}
+                                      %)
                                     </span>
                                   )}
                                   <ExternalLink className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -618,7 +640,8 @@ export function ChatInterface({
                         ) : (
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-secondary">
-                              ⚠️ 벡터DB에서 관련 문서를 찾지 못했습니다. 일반 지식으로 답변했습니다.
+                              ⚠️ 벡터DB에서 관련 문서를 찾지 못했습니다. 일반
+                              지식으로 답변했습니다.
                             </span>
                           </div>
                         )}
