@@ -289,6 +289,7 @@ export function ChatInterface({
         }
       }
     } catch (error) {
+      setIsStreaming(false); // 에러 시에도 스트리밍 종료
       if ((error as Error).name === 'AbortError') {
         console.log('Request aborted');
         return;
