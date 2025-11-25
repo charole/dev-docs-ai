@@ -130,7 +130,7 @@ export default async function LibrariesPage() {
                     )}
                     <Link
                       href={`/chat?library=${lib.name}`}
-                      className="px-4 py-2 text-sm font-semibold bg-primary text-white rounded-lg hover:opacity-90 transition-opacity"
+                      className="btn btn-primary text-sm"
                     >
                       AI 채팅
                     </Link>

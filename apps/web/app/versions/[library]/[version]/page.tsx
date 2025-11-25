@@ -335,7 +335,7 @@ export default async function VersionDetailPage({
           </p>
           <Link
             href={`/chat?message=${encodeURIComponent(`${detail.library.displayName} v${version} 업그레이드 가이드`)}`}
-            className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl bg-primary text-white hover:opacity-90 transition-opacity"
+            className="btn btn-primary inline-flex items-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
             AI에게 질문하기

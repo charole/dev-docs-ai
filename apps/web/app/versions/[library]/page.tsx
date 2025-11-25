@@ -372,7 +372,7 @@ export default async function LibraryVersionPage({
           </p>
           <Link
             href={`/chat?message=${encodeURIComponent(`${libraryInfo.displayName} 최신 버전 마이그레이션 가이드`)}`}
-            className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl bg-primary text-white hover:opacity-90 transition-opacity"
+            className="btn btn-primary inline-flex items-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
             AI에게 질문하기
