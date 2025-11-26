@@ -316,12 +316,14 @@ code {
 }
 
 .btn-primary {
-  background: var(--gradient-primary);
+  background: var(--primary);
   color: white;
 }
 
 .btn-primary:hover {
-  opacity: 0.9;
+  background: var(--primary);
+  opacity: 0.85;
+  color: white;
   transform: translateY(-1px);
 }
 
