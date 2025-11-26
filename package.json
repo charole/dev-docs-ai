@@ -9,6 +9,7 @@
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
     "build:dev": "turbo run build:dev",
+    "start": "turbo run start --parallel",
     "dev:styles": "turbo run dev:styles",
     "dev:components": "turbo run dev:components",
     "test": "turbo run test",
