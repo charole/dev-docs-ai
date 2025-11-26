@@ -49,8 +49,10 @@ async function getVersionDetail(
   version: string,
 ): Promise<VersionDetail | null> {
   try {
+    // 버전에 특수 문자가 포함될 수 있으므로 URL 인코딩
+    const encodedVersion = encodeURIComponent(version);
     const res = await fetch(
-      `${API_URL}/version/${library}/version/${version}`,
+      `${API_URL}/version/${library}/version/${encodedVersion}`,
       { cache: 'force-cache' }, // SSG: 빌드 시점에 캐시
     );
     if (!res.ok) return null;
