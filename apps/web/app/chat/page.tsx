@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { ChatInterface } from '../../components/chat/chat-interface';
+import type { Library } from '../../lib/api';
 
 // Fetch libraries from API (Server Component)
 async function getLibraries() {
@@ -28,7 +29,7 @@ function ChatLoading() {
   );
 }
 
-function ChatInterfaceWrapper({ libraries }: { libraries: any[] }) {
+function ChatInterfaceWrapper({ libraries }: { libraries: Library[] }) {
   return (
     <Suspense fallback={<ChatLoading />}>
       <ChatInterface libraries={libraries} />

@@ -85,7 +85,7 @@ export function ChatInterface({
   useEffect(() => {
     const libraryParam = searchParams.get('library');
     const messageParam = searchParams.get('message');
-    
+
     if (libraryParam) {
       // 라이브러리 이름이 유효한지 확인
       const library = libraries.find((lib) => lib.name === libraryParam);
@@ -93,7 +93,7 @@ export function ChatInterface({
         setSelectedLibrary(libraryParam);
       }
     }
-    
+
     // 메시지 파라미터가 있으면 입력 필드에 설정
     if (messageParam) {
       setInput(decodeURIComponent(messageParam));

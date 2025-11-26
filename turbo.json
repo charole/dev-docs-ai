@@ -15,7 +15,8 @@
     "CHROMA_COLLECTION",
     "PORT",
     "NODE_ENV",
-    "GITHUB_TOKEN"
+    "GITHUB_TOKEN",
+    "ALLOWED_ORIGINS"
   ],
   "globalDependencies": ["**/.env.*local"],
   "tasks": {
