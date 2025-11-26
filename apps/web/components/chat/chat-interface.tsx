@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Send,
   Plus,
@@ -44,6 +45,7 @@ export function ChatInterface({
   libraries,
   initialSessionId,
 }: ChatInterfaceProps) {
+  const searchParams = useSearchParams();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +80,25 @@ export function ChatInterface({
       }
     };
   }, []);
+
+  // URL 쿼리 파라미터에서 라이브러리 선택
+  useEffect(() => {
+    const libraryParam = searchParams.get('library');
+    const messageParam = searchParams.get('message');
+    
+    if (libraryParam) {
+      // 라이브러리 이름이 유효한지 확인
+      const library = libraries.find((lib) => lib.name === libraryParam);
+      if (library) {
+        setSelectedLibrary(libraryParam);
+      }
+    }
+    
+    // 메시지 파라미터가 있으면 입력 필드에 설정
+    if (messageParam) {
+      setInput(decodeURIComponent(messageParam));
+    }
+  }, [searchParams, libraries]);
 
   // 세션 목록 로드
   useEffect(() => {

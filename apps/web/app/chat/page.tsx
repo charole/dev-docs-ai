@@ -28,14 +28,18 @@ function ChatLoading() {
   );
 }
 
-export default async function ChatPage() {
-  const libraries = await getLibraries();
-
+function ChatInterfaceWrapper({ libraries }: { libraries: any[] }) {
   return (
     <Suspense fallback={<ChatLoading />}>
       <ChatInterface libraries={libraries} />
     </Suspense>
   );
+}
+
+export default async function ChatPage() {
+  const libraries = await getLibraries();
+
+  return <ChatInterfaceWrapper libraries={libraries} />;
 }
 
 export const dynamic = 'force-dynamic';
