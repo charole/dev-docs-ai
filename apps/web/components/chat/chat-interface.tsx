@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import {
   Send,
   Plus,
@@ -480,7 +481,9 @@ export function ChatInterface({
             >
               <Menu size={20} />
             </button>
-            <h1 className="text-base font-semibold">DevDocs AI</h1>
+            <Link href="/" className="text-base font-semibold hover:text-primary transition-colors">
+              DevDocs AI
+            </Link>
           </div>
 
           <div className="flex items-center gap-3">
