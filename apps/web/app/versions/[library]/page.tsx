@@ -198,8 +198,8 @@ export default async function LibraryVersionPage({
             <div>
               <h1 className="text-3xl font-bold">{libraryInfo.displayName}</h1>
               <p className="text-secondary mt-2">
-                최신 v{libraryInfo.latestVersion} · {changes.length}개 변경사항 ·{' '}
-                {groupedChanges.length}개 버전
+                최신 v{libraryInfo.latestVersion} · {changes.length}개 변경사항
+                · {groupedChanges.length}개 버전
               </p>
             </div>
 

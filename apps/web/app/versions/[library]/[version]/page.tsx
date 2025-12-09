@@ -53,7 +53,7 @@ async function getVersionDetail(
     const encodedVersion = encodeURIComponent(version);
     const res = await fetch(
       `${API_URL}/version/${library}/version/${encodedVersion}`,
-      { 
+      {
         // ISR을 사용하므로 revalidate 시간 동안 캐시
         // 하지만 번역이 추가된 경우를 위해 짧은 revalidate 시간 사용
         next: { revalidate: 3600 }, // 1시간마다 재검증
@@ -100,8 +100,8 @@ export async function generateStaticParams() {
     }
   }
 
-  // Next.js는 기본적으로 최대 1000개까지만 생성
-  // 나머지는 동적 라우팅으로 처리됨 (dynamicParams = true)
+  // 최대 1000개까지만 SSG로 생성
+  // 나머지는 동적 라우팅을 이용해 ISR 방식으로 처리 (dynamicParams = true)
   return params.slice(0, 1000);
 }
 
@@ -193,11 +193,17 @@ export default async function VersionDetailPage({
 
         {/* Breadcrumb */}
         <nav className="flex items-center gap-3 text-sm text-secondary">
-          <Link href="/versions" className="hover:text-foreground transition-colors">
+          <Link
+            href="/versions"
+            className="hover:text-foreground transition-colors"
+          >
             버전 히스토리
           </Link>
           <span>/</span>
-          <Link href={`/versions/${library}`} className="hover:text-foreground transition-colors">
+          <Link
+            href={`/versions/${library}`}
+            className="hover:text-foreground transition-colors"
+          >
             {detail.library.displayName}
           </Link>
           <span>/</span>
@@ -291,9 +297,12 @@ export default async function VersionDetailPage({
                               </summary>
                               <div className="mt-2 p-3 bg-background rounded-lg text-sm text-secondary">
                                 <p className="font-medium">{change.title}</p>
-                                {change.description && change.description !== change.title && (
-                                  <p className="mt-1.5">{change.description}</p>
-                                )}
+                                {change.description &&
+                                  change.description !== change.title && (
+                                    <p className="mt-1.5">
+                                      {change.description}
+                                    </p>
+                                  )}
                               </div>
                             </details>
                           )}
