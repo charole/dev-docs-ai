@@ -54,8 +54,9 @@ async function getVersionDetail(
     const res = await fetch(
       `${API_URL}/version/${library}/version/${encodedVersion}`,
       { 
-        // 동적 라우팅이므로 최신 데이터 가져오기 (번역이 추가된 경우 반영)
-        cache: 'no-store',
+        // ISR을 사용하므로 revalidate 시간 동안 캐시
+        // 하지만 번역이 추가된 경우를 위해 짧은 revalidate 시간 사용
+        next: { revalidate: 3600 }, // 1시간마다 재검증
       },
     );
     if (!res.ok) return null;
@@ -366,7 +367,9 @@ export async function generateMetadata({
   };
 }
 
-// 동적 라우팅으로 전환: generateStaticParams에 없는 경로는 런타임에 생성
-// 이렇게 하면 1000개 제한을 우회할 수 있음
+// SSG + ISR 하이브리드 방식:
+// - generateStaticParams의 1000개는 빌드 시점에 SSG로 생성
+// - 나머지 경로는 ISR로 처리 (요청 시 생성 후 캐시)
 export const dynamicParams = true;
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-static';
+export const revalidate = 3600; // 1시간마다 재검증 (ISR)
