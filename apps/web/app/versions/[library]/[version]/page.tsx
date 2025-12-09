@@ -53,7 +53,10 @@ async function getVersionDetail(
     const encodedVersion = encodeURIComponent(version);
     const res = await fetch(
       `${API_URL}/version/${library}/version/${encodedVersion}`,
-      { cache: 'force-cache' }, // SSG: 빌드 시점에 캐시
+      { 
+        // 동적 라우팅이므로 최신 데이터 가져오기 (번역이 추가된 경우 반영)
+        cache: 'no-store',
+      },
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -79,6 +82,8 @@ async function getAllVersionsForSSG(): Promise<
 }
 
 // 빌드 시점에 모든 버전 페이지 생성
+// Next.js는 기본적으로 최대 1000개까지만 생성하므로, 최신 버전 우선으로 생성
+// 나머지는 동적 라우팅으로 처리
 export async function generateStaticParams() {
   const allVersions = await getAllVersionsForSSG();
 
@@ -94,7 +99,9 @@ export async function generateStaticParams() {
     }
   }
 
-  return params;
+  // Next.js는 기본적으로 최대 1000개까지만 생성
+  // 나머지는 동적 라우팅으로 처리됨 (dynamicParams = true)
+  return params.slice(0, 1000);
 }
 
 function getCategoryIcon(changeType: VersionChange['changeType']) {
@@ -359,6 +366,7 @@ export async function generateMetadata({
   };
 }
 
-// 완전한 SSG (ISR 없음)
-export const dynamic = 'force-static';
-export const revalidate = false;
+// 동적 라우팅으로 전환: generateStaticParams에 없는 경로는 런타임에 생성
+// 이렇게 하면 1000개 제한을 우회할 수 있음
+export const dynamicParams = true;
+export const dynamic = 'force-dynamic';
