@@ -275,15 +275,15 @@ export default async function VersionDetailPage({
                               </p>
                             )}
 
-                          {/* 원문 표시 (번역이 있는 경우) */}
-                          {change.titleKo && (
+                          {/* 원문 표시 (번역이 있는 경우에만) */}
+                          {(change.titleKo || change.descriptionKo) && (
                             <details className="mt-3">
                               <summary className="text-xs text-secondary cursor-pointer hover:text-foreground transition-colors">
                                 원문 보기
                               </summary>
                               <div className="mt-2 p-3 bg-background rounded-lg text-sm text-secondary">
                                 <p className="font-medium">{change.title}</p>
-                                {change.description !== change.title && (
+                                {change.description && change.description !== change.title && (
                                   <p className="mt-1.5">{change.description}</p>
                                 )}
                               </div>

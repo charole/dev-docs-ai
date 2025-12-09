@@ -26,6 +26,8 @@ interface VersionChange {
   category: string;
   title: string;
   description: string;
+  titleKo?: string;
+  descriptionKo?: string;
   sourceUrl?: string;
   prUrl?: string;
 }
@@ -340,7 +342,7 @@ export default async function LibraryVersionPage({
                               )}
                             </div>
                             <p className="text-sm font-medium leading-relaxed">
-                              {change.title}
+                              {change.titleKo || change.title}
                             </p>
                           </div>
                           {change.sourceUrl && (
