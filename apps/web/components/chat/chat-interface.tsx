@@ -481,7 +481,10 @@ export function ChatInterface({
             >
               <Menu size={20} />
             </button>
-            <Link href="/" className="text-base font-semibold hover:text-primary transition-colors">
+            <Link
+              href="/"
+              className="text-base font-semibold hover:text-primary transition-colors"
+            >
               DevDocs AI
             </Link>
           </div>
