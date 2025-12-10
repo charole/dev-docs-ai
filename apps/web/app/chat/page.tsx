@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { ChatInterface } from '../../components/chat/chat-interface';
-import { getLibraries } from '../../lib/api/assistant';
+import { trpcServer } from '../../lib/trpc-server';
 import type { Library } from '../../lib/types/library';
 
 function ChatLoading() {
@@ -23,7 +23,8 @@ function ChatInterfaceWrapper({ libraries }: { libraries: Library[] }) {
 }
 
 export default async function ChatPage() {
-  const libraries = await getLibraries();
+  const libraries =
+    (await trpcServer.assistant.getLibraries.query()) as Library[];
 
   return <ChatInterfaceWrapper libraries={libraries} />;
 }

@@ -20,13 +20,8 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
-import {
-  chat,
-  parseStreamEvent,
-  getSessions,
-  getSession,
-  deleteSession,
-} from '../../lib/api/assistant';
+import { chat, parseStreamEvent } from '../../lib/api/assistant';
+import { trpc } from '../../lib/trpc';
 import type {
   ChatMessage,
   ChatSession,
@@ -108,60 +103,59 @@ export function ChatInterface({
     loadSessions();
   }, []);
 
-  // 세션 ID가 변경되면 해당 세션의 메시지 로드 (스트리밍 중이 아닐 때만)
+  // 세션 ID가 변경되면 메시지 초기화
   useEffect(() => {
-    // 스트리밍 중이면 메시지를 로드하지 않음 (스트리밍 메시지가 덮어씌워지는 것을 방지)
-    if (isStreaming) {
-      return;
-    }
-
-    if (sessionId) {
-      loadSessionMessages(sessionId);
-    } else {
+    if (!sessionId) {
       setMessages([]);
     }
-  }, [sessionId, isStreaming]);
+  }, [sessionId]);
 
-  const loadSessions = async () => {
-    try {
-      setIsLoadingSessions(true);
-      const sessionList = await getSessions();
-      setSessions(sessionList);
-    } catch (error) {
-      console.error('Failed to load sessions:', error);
-      // 사용자에게 알림 (선택적)
-      if (error instanceof ApiError) {
-        // 필요시 토스트 메시지 표시
-        console.warn('Session load error:', error.userMessage);
-      }
-    } finally {
-      setIsLoadingSessions(false);
-    }
+  const { data: sessionsData, refetch: refetchSessions } =
+    trpc.assistant.getSessions.useQuery(undefined, {
+      onSuccess: (data) => {
+        setSessions(data as ChatSession[]);
+        setIsLoadingSessions(false);
+      },
+      onError: (error) => {
+        console.error('Failed to load sessions:', error);
+        setIsLoadingSessions(false);
+      },
+    });
+
+  const loadSessions = () => {
+    setIsLoadingSessions(true);
+    refetchSessions();
   };
 
-  const loadSessionMessages = async (id: string) => {
-    try {
-      setIsLoading(true);
-      const session = await getSession(id);
-      if (session.messages) {
-        setMessages(
-          session.messages.map((msg) => ({
-            ...msg,
-            isStreaming: false,
-          })),
-        );
-      }
-    } catch (error) {
-      console.error('Failed to load session messages:', error);
-      if (error instanceof ApiError && error.statusCode === 404) {
-        // 세션이 없으면 새로 시작
-        setSessionId(undefined);
-        setMessages([]);
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { data: sessionData } = trpc.assistant.getSession.useQuery(
+    { sessionId: sessionId! },
+    {
+      enabled: !!sessionId && !isStreaming,
+      onSuccess: (session) => {
+        if (session && 'messages' in session) {
+          const chatSession = session as ChatSession;
+          if (chatSession.messages) {
+            setMessages(
+              chatSession.messages.map((msg) => ({
+                ...msg,
+                isStreaming: false,
+              })),
+            );
+          }
+        }
+        setIsLoading(false);
+      },
+      onError: (error) => {
+        console.error('Failed to load session messages:', error);
+        if (error.message.includes('not found')) {
+          // 세션이 없으면 새로 시작
+          setSessionId(undefined);
+          setMessages([]);
+        }
+        setIsLoading(false);
+      },
+    },
+  );
 
   const startNewChat = () => {
     setSessionId(undefined);
@@ -174,17 +168,21 @@ export function ChatInterface({
     setShowSidebar(false);
   };
 
-  const handleDeleteSession = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
-    try {
-      await deleteSession(id);
-      await loadSessions();
-      if (sessionId === id) {
+  const deleteSessionMutation = trpc.assistant.deleteSession.useMutation({
+    onSuccess: () => {
+      loadSessions();
+      if (sessionId) {
         startNewChat();
       }
-    } catch (error) {
+    },
+    onError: (error) => {
       console.error('Failed to delete session:', error);
-    }
+    },
+  });
+
+  const handleDeleteSession = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    deleteSessionMutation.mutate({ sessionId: id });
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -422,7 +420,7 @@ export function ChatInterface({
             <div className="flex items-center justify-center py-8">
               <Loader2 className="w-5 h-5 animate-spin text-secondary" />
             </div>
-          ) : sessions.length === 0 ? (
+          ) : !sessions || sessions.length === 0 ? (
             <div className="text-sm text-secondary text-center py-8">
               대화 기록이 없습니다
             </div>

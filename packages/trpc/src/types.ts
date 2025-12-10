@@ -1,6 +1,11 @@
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 
-import type { router, LinksRouter } from './server';
+import type {
+  router,
+  LinksRouter,
+  AssistantRouter,
+  VersionRouter,
+} from './server';
 
 /**
  * 앱 전체 라우터 타입
@@ -9,6 +14,8 @@ import type { router, LinksRouter } from './server';
 export type AppRouter = ReturnType<
   typeof router<{
     links: LinksRouter;
+    assistant: AssistantRouter;
+    version: VersionRouter;
   }>
 >;
 

@@ -1,9 +1,17 @@
 import { INestApplication, Injectable } from '@nestjs/common';
 import * as trpcExpress from '@trpc/server/adapters/express';
 
-import { router, createLinksRouter, type Context } from '@repo/trpc/server';
+import {
+  router,
+  createLinksRouter,
+  createAssistantRouter,
+  createVersionRouter,
+  type Context,
+} from '@repo/trpc/server';
 
 import { LinksService } from '../links/links.service';
+import { AssistantService } from '../assistant/assistant.service';
+import { VersionService } from '../version/version.service';
 import { TrpcService } from './trpc.service';
 
 @Injectable()
@@ -11,6 +19,8 @@ export class TrpcRouter {
   constructor(
     private readonly trpc: TrpcService,
     private readonly linksService: LinksService,
+    private readonly assistantService: AssistantService,
+    private readonly versionService: VersionService,
   ) {}
 
   /**
@@ -20,6 +30,8 @@ export class TrpcRouter {
   get appRouter() {
     return router({
       links: createLinksRouter(this.linksService),
+      assistant: createAssistantRouter(this.assistantService),
+      version: createVersionRouter(this.versionService),
     });
   }
 
