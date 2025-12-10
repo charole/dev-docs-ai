@@ -23,7 +23,14 @@ export const createVersionRouter = (versionService: {
   getVersionChanges: (
     libraryIdOrName: string,
     version?: string,
-    changeType?: string,
+    changeType?:
+      | 'breaking'
+      | 'deprecated'
+      | 'removed'
+      | 'added'
+      | 'changed'
+      | 'fixed'
+      | 'security',
   ) => Promise<unknown[]>;
   getVersionDetail: (
     libraryIdOrName: string,
@@ -48,7 +55,15 @@ export const createVersionRouter = (versionService: {
         return versionService.getVersionChanges(
           input.libraryIdOrName,
           input.version,
-          input.changeType,
+          input.changeType as
+            | 'breaking'
+            | 'deprecated'
+            | 'removed'
+            | 'added'
+            | 'changed'
+            | 'fixed'
+            | 'security'
+            | undefined,
         );
       }),
 
@@ -90,4 +105,3 @@ export const createVersionRouter = (versionService: {
 };
 
 export type VersionRouter = ReturnType<typeof createVersionRouter>;
-

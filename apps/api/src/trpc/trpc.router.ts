@@ -30,8 +30,12 @@ export class TrpcRouter {
   get appRouter() {
     return router({
       links: createLinksRouter(this.linksService),
-      assistant: createAssistantRouter(this.assistantService),
-      version: createVersionRouter(this.versionService),
+      assistant: createAssistantRouter(
+        this.assistantService as Parameters<typeof createAssistantRouter>[0],
+      ),
+      version: createVersionRouter(
+        this.versionService as Parameters<typeof createVersionRouter>[0],
+      ),
     });
   }
 
