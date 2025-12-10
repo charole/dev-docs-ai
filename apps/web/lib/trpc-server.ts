@@ -5,7 +5,7 @@
 
 import { createTRPCProxyClient, httpBatchLink } from '@trpc/client';
 import superjson from 'superjson';
-import type { AppRouter } from '@repo/trpc/react';
+import type { AppRouter } from '@repo/trpc/types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
 

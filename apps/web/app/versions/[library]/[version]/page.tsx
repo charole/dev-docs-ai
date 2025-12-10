@@ -25,7 +25,12 @@ import type {
 // Next.js는 기본적으로 최대 1000개까지만 생성하므로, 최신 버전 우선으로 생성
 // 나머지는 동적 라우팅으로 처리
 export async function generateStaticParams() {
-  const allVersions = await getAllVersionsForSSG();
+  const allVersions = (await trpcServer.version.getAllVersionsForSSG
+    .query()
+    .catch(() => [])) as {
+    libraryName: string;
+    versions: string[];
+  }[];
 
   const params: { library: string; version: string }[] = [];
 
@@ -91,7 +96,12 @@ export default async function VersionDetailPage({
   const { library, version: encodedVersion } = await params;
   // URL에서 인코딩된 버전을 디코딩 (~ -> /)
   const version = decodeVersionFromUrl(encodedVersion);
-  const detail = await getVersionDetail(library, version);
+  const detail = (await trpcServer.version.getVersionDetail
+    .query({
+      libraryIdOrName: library,
+      version,
+    })
+    .catch(() => null)) as VersionDetail | null;
 
   if (!detail) {
     notFound();
@@ -303,7 +313,12 @@ export async function generateMetadata({
 }) {
   const { library, version: encodedVersion } = await params;
   const version = decodeVersionFromUrl(encodedVersion);
-  const detail = await getVersionDetail(library, version);
+  const detail = (await trpcServer.version.getVersionDetail
+    .query({
+      libraryIdOrName: library,
+      version,
+    })
+    .catch(() => null)) as VersionDetail | null;
 
   if (!detail) {
     return { title: '페이지를 찾을 수 없습니다' };

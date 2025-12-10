@@ -12,12 +12,17 @@ import {
 } from 'lucide-react';
 import { encodeVersionForUrl } from '../../../lib/version-utils';
 import { trpcServer } from '../../../lib/trpc-server';
-import type { VersionChange, ChangeType, LibraryInfo } from '../../../lib/types/version';
+import type {
+  VersionChange,
+  ChangeType,
+  LibraryInfo,
+} from '../../../lib/types/version';
 
 // 빌드 시점에 모든 라이브러리 페이지 생성
 export async function generateStaticParams() {
   try {
-    const libraries = (await trpcServer.assistant.getLibraries.query()) as LibraryInfo[];
+    const libraries =
+      (await trpcServer.assistant.getLibraries.query()) as LibraryInfo[];
     return libraries.map((lib) => ({
       library: lib.name,
     }));
@@ -104,10 +109,19 @@ export default async function LibraryVersionPage({
   params: Promise<{ library: string }>;
 }) {
   const { library } = await params;
-  const [libraryInfo, changes] = await Promise.all([
-    getLibraryInfo(library),
-    getVersionChanges(library),
+
+  const [librariesResult, changesResult] = await Promise.all([
+    trpcServer.assistant.getLibraries.query().catch(() => []),
+    trpcServer.version.getChanges
+      .query({
+        libraryIdOrName: library,
+      })
+      .catch(() => []),
   ]);
+
+  const libraries = librariesResult as LibraryInfo[];
+  const libraryInfo = libraries.find((lib) => lib.name === library) || null;
+  const changes = changesResult as VersionChange[];
 
   if (!libraryInfo) {
     notFound();
