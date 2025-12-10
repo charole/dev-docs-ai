@@ -342,7 +342,10 @@ export async function generateMetadata({
   params: Promise<{ library: string }>;
 }) {
   const { library } = await params;
-  const libraryInfo = await getLibraryInfo(library);
+  const libraries = (await trpcServer.assistant.getLibraries
+    .query()
+    .catch(() => [])) as LibraryInfo[];
+  const libraryInfo = libraries.find((lib) => lib.name === library) || null;
 
   if (!libraryInfo) {
     return { title: '페이지를 찾을 수 없습니다' };
