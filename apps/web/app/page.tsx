@@ -10,14 +10,8 @@ import {
   Loader2,
 } from 'lucide-react';
 
-interface Library {
-  id: string;
-  name: string;
-  displayName: string;
-  description: string;
-  latestVersion: string;
-  isActive: boolean;
-}
+import { API_URL } from '../lib/constants/api';
+import type { Library } from '../lib/types/library';
 
 interface VectorStats {
   totalVectors: number;
@@ -44,12 +38,10 @@ export default function HomePage() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const apiUrl =
-          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
         const [libRes, vectorStatsRes, issueStatsRes] = await Promise.all([
-          fetch(`${apiUrl}/crawler/libraries`),
-          fetch(`${apiUrl}/vector/stats`),
-          fetch(`${apiUrl}/issues/stats`),
+          fetch(`${API_URL}/crawler/libraries`),
+          fetch(`${API_URL}/vector/stats`),
+          fetch(`${API_URL}/issues/stats`),
         ]);
 
         if (libRes.ok) {

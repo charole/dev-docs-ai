@@ -14,73 +14,15 @@ import {
   decodeVersionFromUrl,
   encodeVersionForUrl,
 } from '../../../../lib/version-utils';
-
-interface VersionChange {
-  id: string;
-  version: string;
-  changeType:
-    | 'breaking'
-    | 'deprecated'
-    | 'removed'
-    | 'added'
-    | 'changed'
-    | 'fixed'
-    | 'security';
-  category: string;
-  title: string;
-  description: string;
-  titleKo?: string;
-  descriptionKo?: string;
-  sourceUrl?: string;
-  prUrl?: string;
-}
-
-interface VersionDetail {
-  library: { name: string; displayName: string };
-  version: string;
-  changes: VersionChange[];
-  stats: { total: number; breaking: number; added: number; fixed: number };
-}
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-
-async function getVersionDetail(
-  library: string,
-  version: string,
-): Promise<VersionDetail | null> {
-  try {
-    // 버전에 특수 문자가 포함될 수 있으므로 URL 인코딩
-    const encodedVersion = encodeURIComponent(version);
-    const res = await fetch(
-      `${API_URL}/version/${library}/version/${encodedVersion}`,
-      {
-        // ISR을 사용하므로 revalidate 시간 동안 캐시
-        // 하지만 번역이 추가된 경우를 위해 짧은 revalidate 시간 사용
-        next: { revalidate: 3600 }, // 1시간마다 재검증
-      },
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data.error) return null;
-    return data;
-  } catch {
-    return null;
-  }
-}
-
-async function getAllVersionsForSSG(): Promise<
-  { libraryName: string; versions: string[] }[]
-> {
-  try {
-    const res = await fetch(`${API_URL}/version/ssg/all-versions`, {
-      cache: 'force-cache',
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
+import {
+  getVersionDetail,
+  getAllVersionsForSSG,
+} from '../../../../lib/api/version';
+import type {
+  VersionChange,
+  VersionDetail,
+  ChangeType,
+} from '../../../../lib/types/version';
 
 // 빌드 시점에 모든 버전 페이지 생성
 // Next.js는 기본적으로 최대 1000개까지만 생성하므로, 최신 버전 우선으로 생성
@@ -105,7 +47,7 @@ export async function generateStaticParams() {
   return params.slice(0, 1000);
 }
 
-function getCategoryIcon(changeType: VersionChange['changeType']) {
+function getCategoryIcon(changeType: ChangeType) {
   const icons = {
     breaking: <AlertTriangle className="w-5 h-5" />,
     removed: <Trash2 className="w-5 h-5" />,
@@ -118,8 +60,8 @@ function getCategoryIcon(changeType: VersionChange['changeType']) {
   return icons[changeType] || <RefreshCw className="w-5 h-5" />;
 }
 
-function getCategoryLabel(changeType: VersionChange['changeType']) {
-  const labels: Record<VersionChange['changeType'], string> = {
+function getCategoryLabel(changeType: ChangeType) {
+  const labels: Record<ChangeType, string> = {
     breaking: '⚠️ Breaking Change',
     removed: '🗑️ 제거됨',
     added: '✨ 신규 기능',
@@ -131,8 +73,8 @@ function getCategoryLabel(changeType: VersionChange['changeType']) {
   return labels[changeType] || changeType;
 }
 
-function getCategoryColor(changeType: VersionChange['changeType']) {
-  const colors: Record<VersionChange['changeType'], string> = {
+function getCategoryColor(changeType: ChangeType) {
+  const colors: Record<ChangeType, string> = {
     breaking: 'border-l-red-500 bg-red-500/5',
     removed: 'border-l-red-500 bg-red-500/5',
     added: 'border-l-green-500 bg-green-500/5',
@@ -169,7 +111,7 @@ export default async function VersionDetailPage({
   }
 
   // 표시 순서
-  const typeOrder: VersionChange['changeType'][] = [
+  const typeOrder: ChangeType[] = [
     'breaking',
     'removed',
     'deprecated',

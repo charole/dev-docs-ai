@@ -1,22 +1,7 @@
 import { Suspense } from 'react';
 import { ChatInterface } from '../../components/chat/chat-interface';
-import type { Library } from '../../lib/api';
-
-// Fetch libraries from API (Server Component)
-async function getLibraries() {
-  try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/assistant/libraries`,
-      {
-        cache: 'no-store',
-      },
-    );
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
+import { getLibraries } from '../../lib/api/assistant';
+import type { Library } from '../../lib/types/library';
 
 function ChatLoading() {
   return (

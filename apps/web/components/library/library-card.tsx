@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { Package } from 'lucide-react';
-import type { Library } from '../../lib/api';
+import type { Library } from '../../lib/types/library';
 
 interface LibraryCardProps {
   library: Library;

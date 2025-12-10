@@ -6,22 +6,14 @@ import {
   Sparkles,
   RefreshCw,
 } from 'lucide-react';
-
-interface VersionSummary {
-  libraryName: string;
-  libraryDisplayName: string;
-  latestVersion: string;
-  totalChanges: number;
-  breakingChanges: number;
-  versions: { version: string; changeCount: number }[];
-}
+import { API_URL } from '../../lib/constants/api';
+import type { VersionSummary } from '../../lib/types/version';
 
 async function getVersionsSummary(): Promise<VersionSummary[]> {
   try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/version/summary`,
-      { next: { revalidate: 300 } },
-    );
+    const res = await fetch(`${API_URL}/version/summary`, {
+      next: { revalidate: 300 },
+    });
     if (!res.ok) return [];
     return res.json();
   } catch {

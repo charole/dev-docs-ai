@@ -1,26 +1,13 @@
 import Link from 'next/link';
 import { CheckCircle2, ExternalLink, BookOpen } from 'lucide-react';
-
-interface Library {
-  id: string;
-  name: string;
-  displayName: string;
-  description: string;
-  officialUrl: string;
-  docsUrl: string;
-  githubUrl: string;
-  npmPackage: string;
-  latestVersion: string;
-  supportedFrameworks: string[];
-  isActive: boolean;
-}
+import { API_URL } from '../../lib/constants/api';
+import type { Library } from '../../lib/types/library';
 
 async function getLibraries(): Promise<Library[]> {
   try {
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'}/crawler/libraries`,
-      { next: { revalidate: 60 } },
-    );
+    const res = await fetch(`${API_URL}/crawler/libraries`, {
+      next: { revalidate: 60 },
+    });
     if (!res.ok) return [];
     return res.json();
   } catch {
@@ -69,7 +56,7 @@ export default async function LibrariesPage() {
                         v{lib.latestVersion}
                       </span>
                     </div>
-                    
+
                     <p className="text-secondary leading-relaxed">
                       {lib.description}
                     </p>

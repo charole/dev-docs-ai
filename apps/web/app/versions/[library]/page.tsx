@@ -11,75 +11,12 @@ import {
   GitBranch,
 } from 'lucide-react';
 import { encodeVersionForUrl } from '../../../lib/version-utils';
-
-interface VersionChange {
-  id: string;
-  version: string;
-  changeType:
-    | 'breaking'
-    | 'deprecated'
-    | 'removed'
-    | 'added'
-    | 'changed'
-    | 'fixed'
-    | 'security';
-  category: string;
-  title: string;
-  description: string;
-  titleKo?: string;
-  descriptionKo?: string;
-  sourceUrl?: string;
-  prUrl?: string;
-}
-
-interface LibraryInfo {
-  id: string;
-  name: string;
-  displayName: string;
-  latestVersion: string;
-  githubUrl?: string;
-}
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-
-async function getLibraries(): Promise<LibraryInfo[]> {
-  try {
-    const res = await fetch(`${API_URL}/crawler/libraries`, {
-      cache: 'force-cache',
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
-async function getLibraryInfo(
-  libraryName: string,
-): Promise<LibraryInfo | null> {
-  try {
-    const libraries = await getLibraries();
-    return (
-      libraries.find((lib: LibraryInfo) => lib.name === libraryName) || null
-    );
-  } catch {
-    return null;
-  }
-}
-
-async function getVersionChanges(
-  libraryName: string,
-): Promise<VersionChange[]> {
-  try {
-    const res = await fetch(`${API_URL}/version/${libraryName}/changes`, {
-      cache: 'force-cache',
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
+import {
+  getVersionChanges,
+  getLibraryInfo,
+  getLibraries,
+} from '../../../lib/api/version';
+import type { VersionChange, ChangeType } from '../../../lib/types/version';
 
 // 빌드 시점에 모든 라이브러리 페이지 생성
 export async function generateStaticParams() {
@@ -89,7 +26,7 @@ export async function generateStaticParams() {
   }));
 }
 
-function getCategoryIcon(changeType: VersionChange['changeType']) {
+function getCategoryIcon(changeType: ChangeType) {
   switch (changeType) {
     case 'breaking':
     case 'removed':
@@ -107,8 +44,8 @@ function getCategoryIcon(changeType: VersionChange['changeType']) {
   }
 }
 
-function getCategoryLabel(changeType: VersionChange['changeType']) {
-  const labels: Record<VersionChange['changeType'], string> = {
+function getCategoryLabel(changeType: ChangeType) {
+  const labels: Record<ChangeType, string> = {
     breaking: 'Breaking',
     removed: '제거됨',
     added: '신규',
@@ -120,8 +57,8 @@ function getCategoryLabel(changeType: VersionChange['changeType']) {
   return labels[changeType] || changeType;
 }
 
-function getCategoryColor(changeType: VersionChange['changeType']) {
-  const colors: Record<VersionChange['changeType'], string> = {
+function getCategoryColor(changeType: ChangeType) {
+  const colors: Record<ChangeType, string> = {
     breaking: 'bg-red-500/10 text-red-400 border-red-500/30',
     removed: 'bg-red-500/10 text-red-400 border-red-500/30',
     added: 'bg-green-500/10 text-green-400 border-green-500/30',

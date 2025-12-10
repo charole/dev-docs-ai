@@ -26,11 +26,13 @@ import {
   getSessions,
   getSession,
   deleteSession,
-  type ChatMessage,
-  type ChatSession,
-  type Library,
-  type StreamEvent,
-} from '../../lib/api';
+} from '../../lib/api/assistant';
+import type {
+  ChatMessage,
+  ChatSession,
+  StreamEvent,
+} from '../../lib/types/assistant';
+import type { Library } from '../../lib/types/library';
 import { ApiError } from '../../lib/api-error';
 
 interface Message extends ChatMessage {
