@@ -113,10 +113,10 @@ export function ChatInterface({
     }
   }, [sessionsData, isLoadingSessionsQuery]);
 
-  const loadSessions = () => {
+  const loadSessions = useCallback(() => {
     setIsLoadingSessions(true);
     refetchSessions();
-  };
+  }, [refetchSessions]);
 
   // 세션 ID가 변경되면 메시지 로드 (스트리밍 중이 아닐 때만)
   const { data: sessionData, isLoading: isLoadingSession } =
