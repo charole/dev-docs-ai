@@ -173,7 +173,7 @@ export function ChatInterface({
         startNewChat();
       }
     }
-  }, [deleteSessionMutation.isSuccess, sessionId]);
+  }, [deleteSessionMutation.isSuccess, sessionId, loadSessions]);
 
   useEffect(() => {
     if (deleteSessionMutation.isError) {

@@ -12,11 +12,8 @@ import {
 } from 'lucide-react';
 import { encodeVersionForUrl } from '../../../lib/version-utils';
 import { trpcServer } from '../../../lib/trpc-server';
-import type {
-  VersionChange,
-  ChangeType,
-  LibraryInfo,
-} from '../../../lib/types/version';
+import type { VersionChange, ChangeType } from '../../../lib/types/version';
+import type { LibraryInfo } from '../../../lib/types/library';
 
 // 빌드 시점에 모든 라이브러리 페이지 생성
 export async function generateStaticParams() {
