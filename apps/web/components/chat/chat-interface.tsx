@@ -28,7 +28,6 @@ import type {
   StreamEvent,
 } from '../../lib/types/assistant';
 import type { Library } from '../../lib/types/library';
-import { ApiError } from '../../lib/api-error';
 
 interface Message extends ChatMessage {
   isStreaming?: boolean;
@@ -99,63 +98,62 @@ export function ChatInterface({
   }, [searchParams, libraries]);
 
   // 세션 목록 로드
-  useEffect(() => {
-    loadSessions();
-  }, []);
+  const {
+    data: sessionsData,
+    isLoading: isLoadingSessionsQuery,
+    refetch: refetchSessions,
+  } = trpc.assistant.getSessions.useQuery();
 
-  // 세션 ID가 변경되면 메시지 초기화
   useEffect(() => {
-    if (!sessionId) {
-      setMessages([]);
+    if (sessionsData) {
+      setSessions(sessionsData as ChatSession[]);
+      setIsLoadingSessions(false);
+    } else if (isLoadingSessionsQuery) {
+      setIsLoadingSessions(true);
     }
-  }, [sessionId]);
-
-  const { data: sessionsData, refetch: refetchSessions } =
-    trpc.assistant.getSessions.useQuery(undefined, {
-      onSuccess: (data) => {
-        setSessions(data as ChatSession[]);
-        setIsLoadingSessions(false);
-      },
-      onError: (error) => {
-        console.error('Failed to load sessions:', error);
-        setIsLoadingSessions(false);
-      },
-    });
+  }, [sessionsData, isLoadingSessionsQuery]);
 
   const loadSessions = () => {
     setIsLoadingSessions(true);
     refetchSessions();
   };
 
-  const { data: sessionData } = trpc.assistant.getSession.useQuery(
+  // 세션 ID가 변경되면 메시지 로드 (스트리밍 중이 아닐 때만)
+  const {
+    data: sessionData,
+    isLoading: isLoadingSession,
+  } = trpc.assistant.getSession.useQuery(
     { sessionId: sessionId! },
     {
       enabled: !!sessionId && !isStreaming,
-      onSuccess: (session) => {
-        if (session && 'messages' in session) {
-          const chatSession = session as ChatSession;
-          if (chatSession.messages) {
-            setMessages(
-              chatSession.messages.map((msg) => ({
-                ...msg,
-                isStreaming: false,
-              })),
-            );
-          }
-        }
-        setIsLoading(false);
-      },
-      onError: (error) => {
-        console.error('Failed to load session messages:', error);
-        if (error.message.includes('not found')) {
-          // 세션이 없으면 새로 시작
-          setSessionId(undefined);
-          setMessages([]);
-        }
-        setIsLoading(false);
-      },
     },
   );
+
+  useEffect(() => {
+    if (!sessionId) {
+      setMessages([]);
+      setIsLoading(false);
+      return;
+    }
+
+    if (isLoadingSession) {
+      setIsLoading(true);
+      return;
+    }
+
+    if (sessionData) {
+      const chatSession = sessionData as ChatSession;
+      if (chatSession.messages) {
+        setMessages(
+          chatSession.messages.map((msg) => ({
+            ...msg,
+            isStreaming: false,
+          })),
+        );
+      }
+      setIsLoading(false);
+    }
+  }, [sessionId, sessionData, isLoadingSession, isStreaming]);
 
   const startNewChat = () => {
     setSessionId(undefined);
@@ -168,17 +166,22 @@ export function ChatInterface({
     setShowSidebar(false);
   };
 
-  const deleteSessionMutation = trpc.assistant.deleteSession.useMutation({
-    onSuccess: () => {
+  const deleteSessionMutation = trpc.assistant.deleteSession.useMutation();
+
+  useEffect(() => {
+    if (deleteSessionMutation.isSuccess) {
       loadSessions();
       if (sessionId) {
         startNewChat();
       }
-    },
-    onError: (error) => {
-      console.error('Failed to delete session:', error);
-    },
-  });
+    }
+  }, [deleteSessionMutation.isSuccess, sessionId]);
+
+  useEffect(() => {
+    if (deleteSessionMutation.isError) {
+      console.error('Failed to delete session:', deleteSessionMutation.error);
+    }
+  }, [deleteSessionMutation.isError, deleteSessionMutation.error]);
 
   const handleDeleteSession = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();

@@ -6,23 +6,11 @@ import {
   Sparkles,
   RefreshCw,
 } from 'lucide-react';
-import { API_URL } from '../../lib/constants/api';
+import { trpcServer } from '../../lib/trpc-server';
 import type { VersionSummary } from '../../lib/types/version';
 
-async function getVersionsSummary(): Promise<VersionSummary[]> {
-  try {
-    const res = await fetch(`${API_URL}/version/summary`, {
-      next: { revalidate: 300 },
-    });
-    if (!res.ok) return [];
-    return res.json();
-  } catch {
-    return [];
-  }
-}
-
 export default async function VersionsPage() {
-  const summaries = await getVersionsSummary();
+  const summaries = (await trpcServer.version.getSummary.query()) as VersionSummary[];
 
   return (
     <div className="min-h-screen py-16 px-6">

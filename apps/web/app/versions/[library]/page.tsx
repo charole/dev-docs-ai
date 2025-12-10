@@ -11,19 +11,19 @@ import {
   GitBranch,
 } from 'lucide-react';
 import { encodeVersionForUrl } from '../../../lib/version-utils';
-import {
-  getVersionChanges,
-  getLibraryInfo,
-  getLibraries,
-} from '../../../lib/api/version';
-import type { VersionChange, ChangeType } from '../../../lib/types/version';
+import { trpcServer } from '../../../lib/trpc-server';
+import type { VersionChange, ChangeType, LibraryInfo } from '../../../lib/types/version';
 
 // 빌드 시점에 모든 라이브러리 페이지 생성
 export async function generateStaticParams() {
-  const libraries = await getLibraries();
-  return libraries.map((lib) => ({
-    library: lib.name,
-  }));
+  try {
+    const libraries = (await trpcServer.assistant.getLibraries.query()) as LibraryInfo[];
+    return libraries.map((lib) => ({
+      library: lib.name,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 function getCategoryIcon(changeType: ChangeType) {

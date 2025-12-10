@@ -14,10 +14,7 @@ import {
   decodeVersionFromUrl,
   encodeVersionForUrl,
 } from '../../../../lib/version-utils';
-import {
-  getVersionDetail,
-  getAllVersionsForSSG,
-} from '../../../../lib/api/version';
+import { trpcServer } from '../../../../lib/trpc-server';
 import type {
   VersionChange,
   VersionDetail,
