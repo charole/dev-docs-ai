@@ -28,17 +28,14 @@ export async function generateStaticParams() {
     versions: string[];
   }[];
 
-  const params: { library: string; version: string }[] = [];
-
-  for (const lib of allVersions) {
-    for (const version of lib.versions) {
-      params.push({
+  const params: { library: string; version: string }[] = allVersions.flatMap(
+    (lib) =>
+      lib.versions.map((version) => ({
         library: lib.libraryName,
         // URL에서 슬래시를 ~로 인코딩하여 경로 충돌 방지
         version: encodeVersionForUrl(version),
-      });
-    }
-  }
+      })),
+  );
 
   // 최대 1000개까지만 SSG로 생성
   // 나머지는 동적 라우팅을 이용해 ISR 방식으로 처리 (dynamicParams = true)
