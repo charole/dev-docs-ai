@@ -51,6 +51,7 @@ export function ChatInterface({
   const [selectedLibrary, setSelectedLibrary] = useState<string | undefined>();
   const [showSettings, setShowSettings] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
+  const [isComposing, setIsComposing] = useState(false); // 한글 입력 조합 중 플래그
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -58,8 +59,11 @@ export function ChatInterface({
   const isSubmittingRef = useRef(false);
 
   const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
+    // 스트리밍 중일 때는 즉시 스크롤, 아닐 때는 부드럽게
+    messagesEndRef.current?.scrollIntoView({
+      behavior: isStreaming ? 'auto' : 'smooth',
+    });
+  }, [isStreaming]);
 
   useEffect(() => {
     scrollToBottom();
@@ -285,6 +289,10 @@ export function ChatInterface({
                     }
                     return newMessages;
                   });
+                  // 스트리밍 중에는 즉시 스크롤
+                  setTimeout(() => {
+                    messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+                  }, 0);
                 }
                 break;
               case 'done':
@@ -358,7 +366,8 @@ export function ChatInterface({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // 한글 조합 중이면 제출하지 않음
+    if (e.key === 'Enter' && !e.shiftKey && !isComposing) {
       e.preventDefault();
       handleSubmit();
     }
@@ -688,6 +697,8 @@ export function ChatInterface({
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
+                onCompositionStart={() => setIsComposing(true)}
+                onCompositionEnd={() => setIsComposing(false)}
                 placeholder="질문을 입력하세요..."
                 rows={1}
                 className="w-full resize-none bg-card border border-border rounded-xl px-4 py-3 pr-12 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all"

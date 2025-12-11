@@ -37,6 +37,8 @@ export async function generateStaticParams() {
       })),
   );
 
+  console.info('PARAMS!', params.length);
+
   // 최대 1000개까지만 SSG로 생성
   // 나머지는 동적 라우팅을 이용해 ISR 방식으로 처리 (dynamicParams = true)
   return params.slice(0, 1000);
