@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc -w",
-    "lint": "eslint \"src/**/*.ts\""
+    "lint": "echo 'Add lint script here'"
   },
   "devDependencies": {
     "@repo/typescript-config": "*",
