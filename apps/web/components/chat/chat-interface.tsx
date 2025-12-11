@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -291,7 +292,9 @@ export function ChatInterface({
                   });
                   // 스트리밍 중에는 즉시 스크롤
                   setTimeout(() => {
-                    messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+                    messagesEndRef.current?.scrollIntoView({
+                      behavior: 'auto',
+                    });
                   }, 0);
                 }
                 break;
