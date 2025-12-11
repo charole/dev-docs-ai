@@ -58,6 +58,7 @@ export function ChatInterface({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isSubmittingRef = useRef(false);
+  const streamingMessageIdRef = useRef<string | null>(null); // 스트리밍 중인 메시지 ID
 
   const scrollToBottom = useCallback(() => {
     // 스트리밍 중일 때는 즉시 스크롤, 아닐 때는 부드럽게
@@ -204,6 +205,7 @@ export function ChatInterface({
     };
 
     const assistantMessageId = `assistant-${Date.now()}`;
+    streamingMessageIdRef.current = assistantMessageId; // ref에 저장
     const assistantMessage: Message = {
       id: assistantMessageId,
       role: 'assistant',
@@ -275,50 +277,57 @@ export function ChatInterface({
                 break;
               case 'content':
                 if (event.content) {
+                  const currentMessageId = streamingMessageIdRef.current;
+                  if (!currentMessageId) break;
+
                   // flushSync를 사용하여 즉시 렌더링 (스트리밍 중 실시간 업데이트)
                   flushSync(() => {
                     setMessages((prev) => {
-                      const newMessages = [...prev];
-                      const lastMessage = newMessages[newMessages.length - 1];
-                      if (
-                        lastMessage &&
-                        lastMessage.id === assistantMessageId &&
-                        lastMessage.role === 'assistant'
-                      ) {
-                        newMessages[newMessages.length - 1] = {
-                          ...lastMessage,
-                          content: lastMessage.content + event.content,
-                        };
-                      }
+                      // 새로운 배열 생성 (참조 변경 보장)
+                      const newMessages = prev.map((msg) => {
+                        if (
+                          msg.id === currentMessageId &&
+                          msg.role === 'assistant'
+                        ) {
+                          // 새로운 객체 생성 (참조 변경 보장)
+                          return {
+                            ...msg,
+                            content: msg.content + event.content,
+                          };
+                        }
+                        return msg;
+                      });
                       return newMessages;
                     });
                   });
                   // 스트리밍 중에는 즉시 스크롤
-                  messagesEndRef.current?.scrollIntoView({
-                    behavior: 'auto',
-                    block: 'end',
+                  requestAnimationFrame(() => {
+                    messagesEndRef.current?.scrollIntoView({
+                      behavior: 'auto',
+                      block: 'end',
+                    });
                   });
                 }
                 break;
               case 'done':
                 setIsStreaming(false); // 스트리밍 종료
-                setMessages((prev) => {
-                  const newMessages = [...prev];
-                  const lastMessage = newMessages[newMessages.length - 1];
-                  if (
-                    lastMessage &&
-                    lastMessage.id === assistantMessageId &&
-                    lastMessage.role === 'assistant'
-                  ) {
-                    newMessages[newMessages.length - 1] = {
-                      ...lastMessage,
-                      isStreaming: false,
-                      id: event.messageId || lastMessage.id,
-                      sources: currentSources,
-                    };
-                  }
-                  return newMessages;
-                });
+                const doneMessageId = streamingMessageIdRef.current;
+                if (doneMessageId) {
+                  setMessages((prev) => {
+                    return prev.map((msg) => {
+                      if (msg.id === doneMessageId && msg.role === 'assistant') {
+                        return {
+                          ...msg,
+                          isStreaming: false,
+                          id: event.messageId || msg.id,
+                          sources: currentSources,
+                        };
+                      }
+                      return msg;
+                    });
+                  });
+                  streamingMessageIdRef.current = null; // ref 초기화
+                }
                 // 스트리밍 종료 후 세션 목록 새로고침
                 loadSessions();
                 break;
@@ -348,22 +357,22 @@ export function ChatInterface({
         }
       }
 
-      setMessages((prev) => {
-        const newMessages = [...prev];
-        const lastMessage = newMessages[newMessages.length - 1];
-        if (
-          lastMessage &&
-          lastMessage.id === assistantMessageId &&
-          lastMessage.role === 'assistant'
-        ) {
-          newMessages[newMessages.length - 1] = {
-            ...lastMessage,
-            content: errorMessage,
-            isStreaming: false,
-          };
-        }
-        return newMessages;
-      });
+      const errorMessageId = streamingMessageIdRef.current;
+      if (errorMessageId) {
+        setMessages((prev) => {
+          return prev.map((msg) => {
+            if (msg.id === errorMessageId && msg.role === 'assistant') {
+              return {
+                ...msg,
+                content: errorMessage,
+                isStreaming: false,
+              };
+            }
+            return msg;
+          });
+        });
+        streamingMessageIdRef.current = null; // ref 초기화
+      }
     } finally {
       setIsLoading(false);
       isSubmittingRef.current = false;
