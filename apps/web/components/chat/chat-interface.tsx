@@ -309,13 +309,16 @@ export function ChatInterface({
                   });
                 }
                 break;
-              case 'done':
+              case 'done': {
                 setIsStreaming(false); // 스트리밍 종료
                 const doneMessageId = streamingMessageIdRef.current;
                 if (doneMessageId) {
                   setMessages((prev) => {
                     return prev.map((msg) => {
-                      if (msg.id === doneMessageId && msg.role === 'assistant') {
+                      if (
+                        msg.id === doneMessageId &&
+                        msg.role === 'assistant'
+                      ) {
                         return {
                           ...msg,
                           isStreaming: false,
@@ -331,6 +334,7 @@ export function ChatInterface({
                 // 스트리밍 종료 후 세션 목록 새로고침
                 loadSessions();
                 break;
+              }
               case 'error':
                 throw new Error(event.error);
             }
