@@ -275,27 +275,29 @@ export function ChatInterface({
                 break;
               case 'content':
                 if (event.content) {
-                  setMessages((prev) => {
-                    const newMessages = [...prev];
-                    const lastMessage = newMessages[newMessages.length - 1];
-                    if (
-                      lastMessage &&
-                      lastMessage.id === assistantMessageId &&
-                      lastMessage.role === 'assistant'
-                    ) {
-                      newMessages[newMessages.length - 1] = {
-                        ...lastMessage,
-                        content: lastMessage.content + event.content,
-                      };
-                    }
-                    return newMessages;
+                  // flushSync를 사용하여 즉시 렌더링 (스트리밍 중 실시간 업데이트)
+                  flushSync(() => {
+                    setMessages((prev) => {
+                      const newMessages = [...prev];
+                      const lastMessage = newMessages[newMessages.length - 1];
+                      if (
+                        lastMessage &&
+                        lastMessage.id === assistantMessageId &&
+                        lastMessage.role === 'assistant'
+                      ) {
+                        newMessages[newMessages.length - 1] = {
+                          ...lastMessage,
+                          content: lastMessage.content + event.content,
+                        };
+                      }
+                      return newMessages;
+                    });
                   });
                   // 스트리밍 중에는 즉시 스크롤
-                  setTimeout(() => {
-                    messagesEndRef.current?.scrollIntoView({
-                      behavior: 'auto',
-                    });
-                  }, 0);
+                  messagesEndRef.current?.scrollIntoView({
+                    behavior: 'auto',
+                    block: 'end',
+                  });
                 }
                 break;
               case 'done':
