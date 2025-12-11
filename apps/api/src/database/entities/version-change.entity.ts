@@ -8,24 +8,7 @@ import {
   Index,
 } from 'typeorm';
 import { Library } from './library.entity';
-
-export type ChangeType =
-  | 'breaking'
-  | 'deprecated'
-  | 'removed'
-  | 'added'
-  | 'changed'
-  | 'fixed'
-  | 'security';
-
-export type ChangeCategory =
-  | 'api'
-  | 'behavior'
-  | 'styling'
-  | 'performance'
-  | 'dependency'
-  | 'configuration'
-  | 'other';
+import type { ChangeType, ChangeCategory } from '@repo/types';
 
 @Entity('version_changes')
 @Index(['libraryId', 'version'])

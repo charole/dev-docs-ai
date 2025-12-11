@@ -3,8 +3,7 @@
  */
 
 import { API_URL } from '../constants/api';
-import type { VersionChange, VersionDetail } from '../types/version';
-import type { LibraryInfo } from '../types/library';
+import type { VersionChange, VersionDetail, LibraryInfo } from '@repo/types';
 
 export async function getVersionChanges(
   libraryName: string,

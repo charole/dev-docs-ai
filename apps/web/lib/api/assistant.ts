@@ -9,7 +9,7 @@ import {
   MAX_MESSAGE_LENGTH,
   STREAMING_TIMEOUT,
 } from '../constants/api';
-import type { ChatSession, ChatRequest, StreamEvent } from '../types/assistant';
+import type { ChatSession, ChatRequest, StreamEvent } from '@repo/types';
 
 export async function getLibraries(): Promise<
   import('../types/library').Library[]

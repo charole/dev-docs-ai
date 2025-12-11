@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isChangeType, type ChangeType } from '@repo/types';
 
 import { router, publicProcedure } from '../trpc';
 
@@ -52,18 +53,15 @@ export const createVersionRouter = (versionService: {
         }),
       )
       .query(async ({ input }) => {
+        const changeType: ChangeType | undefined = input.changeType
+          ? isChangeType(input.changeType)
+            ? input.changeType
+            : undefined
+          : undefined;
         return versionService.getVersionChanges(
           input.libraryIdOrName,
           input.version,
-          input.changeType as
-            | 'breaking'
-            | 'deprecated'
-            | 'removed'
-            | 'added'
-            | 'changed'
-            | 'fixed'
-            | 'security'
-            | undefined,
+          changeType,
         );
       }),
 

@@ -22,12 +22,8 @@ import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import { chat, parseStreamEvent } from '../../lib/api/assistant';
 import { trpc } from '../../lib/trpc';
-import type {
-  ChatMessage,
-  ChatSession,
-  StreamEvent,
-} from '../../lib/types/assistant';
-import type { Library } from '../../lib/types/library';
+import type { ChatMessage, ChatSession, StreamEvent } from '@repo/types';
+import type { Library } from '@repo/types';
 
 interface Message extends ChatMessage {
   isStreaming?: boolean;

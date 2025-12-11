@@ -3,7 +3,7 @@
  */
 
 import { API_URL } from '../constants/api';
-import type { Library } from '../types/library';
+import type { Library } from '@repo/types';
 
 export async function seedLibraries(): Promise<Library[]> {
   const res = await fetch(`${API_URL}/crawler/libraries/seed`, {

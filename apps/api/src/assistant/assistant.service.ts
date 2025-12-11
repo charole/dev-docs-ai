@@ -21,30 +21,8 @@ import {
 import { VectorService } from '../vector/vector.service';
 import { VersionService } from '../version/version.service';
 
-export interface ChatContext {
-  framework?: 'react' | 'vue' | 'angular' | 'vanilla';
-  libraryVersions?: Record<string, string>;
-  projectType?: string;
-}
-
-export interface ChatRequest {
-  sessionId?: string;
-  message: string;
-  context?: ChatContext;
-  libraryFilter?: string;
-}
-
-export interface ChatResponse {
-  sessionId: string;
-  messageId: string;
-  content: string;
-  sources: {
-    documentId: string;
-    title: string;
-    url: string;
-    relevanceScore: number;
-  }[];
-}
+// 공통 타입은 @repo/types에서 import
+import type { ChatContext, ChatRequest, ChatResponse } from '@repo/types';
 
 type Intent =
   | 'code_review'

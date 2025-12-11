@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { ChatInterface } from '../../components/chat/chat-interface';
 import { trpcServer } from '../../lib/trpc-server';
-import type { Library } from '../../lib/types/library';
+import type { Library } from '@repo/types';
 
 function ChatLoading() {
   return (

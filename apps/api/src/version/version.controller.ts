@@ -1,22 +1,6 @@
 import { Controller, Get, Post, Body, Param, Query } from '@nestjs/common';
 import { VersionService } from './version.service';
-import { ChangeType } from '../database/entities';
-
-const VALID_CHANGE_TYPES: ChangeType[] = [
-  'breaking',
-  'deprecated',
-  'removed',
-  'added',
-  'changed',
-  'fixed',
-  'security',
-];
-
-function isValidChangeType(value: string | undefined): value is ChangeType {
-  return (
-    value !== undefined && VALID_CHANGE_TYPES.includes(value as ChangeType)
-  );
-}
+import { isChangeType } from '@repo/types';
 
 @Controller('version')
 export class VersionController {
@@ -121,7 +105,7 @@ export class VersionController {
     return this.versionService.getVersionChanges(
       libraryIdOrName,
       version,
-      isValidChangeType(changeType) ? changeType : undefined,
+      changeType && isChangeType(changeType) ? changeType : undefined,
     );
   }
 

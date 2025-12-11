@@ -10,15 +10,9 @@ import {
   HttpException,
 } from '@nestjs/common';
 import { Response } from 'express';
-import {
-  AssistantService,
-  ChatRequest,
-  ChatContext,
-} from './assistant.service';
-import {
-  ChatRequestDto,
-  ChatContextDto,
-} from '../common/dto/chat-request.dto';
+import { AssistantService } from './assistant.service';
+import type { ChatRequest, ChatContext } from '@repo/types';
+import { ChatRequestDto, ChatContextDto } from '../common/dto/chat-request.dto';
 import {
   AnalyzeCodeDto,
   MigrationGuideDto,

@@ -15,11 +15,7 @@ import {
   encodeVersionForUrl,
 } from '../../../../lib/version-utils';
 import { trpcServer } from '../../../../lib/trpc-server';
-import type {
-  VersionChange,
-  VersionDetail,
-  ChangeType,
-} from '../../../../lib/types/version';
+import type { VersionChange, VersionDetail, ChangeType } from '@repo/types';
 
 // 빌드 시점에 모든 버전 페이지 생성
 // Next.js는 기본적으로 최대 1000개까지만 생성하므로, 최신 버전 우선으로 생성

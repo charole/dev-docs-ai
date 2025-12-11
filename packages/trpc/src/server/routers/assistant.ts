@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ChatRequest, Framework } from '@repo/types';
 
 import { router, publicProcedure } from '../trpc';
 
@@ -41,16 +42,7 @@ export const createAssistantRouter = (assistantService: {
   getSession: (sessionId: string) => Promise<unknown | null>;
   createSession: (context?: unknown) => Promise<unknown>;
   deleteSession: (sessionId: string) => Promise<boolean>;
-  chat: (request: {
-    sessionId?: string;
-    message: string;
-    context?: {
-      framework?: 'react' | 'vue' | 'angular' | 'vanilla' | string;
-      libraryVersions?: Record<string, string>;
-      projectType?: string;
-    };
-    libraryFilter?: string;
-  }) => Promise<unknown>;
+  chat: (request: ChatRequest) => Promise<unknown>;
   analyzeCode: (
     code: string,
     libraryName: string,
@@ -123,23 +115,19 @@ export const createAssistantRouter = (assistantService: {
     chat: publicProcedure
       .input(chatRequestSchema)
       .mutation(async ({ input }) => {
-        return assistantService.chat({
+        const request: ChatRequest = {
           sessionId: input.sessionId,
           message: input.message,
           context: input.context
             ? {
-                framework: input.context.framework as
-                  | 'react'
-                  | 'vue'
-                  | 'angular'
-                  | 'vanilla'
-                  | undefined,
+                framework: input.context.framework as Framework | undefined,
                 libraryVersions: input.context.libraryVersions,
                 projectType: input.context.projectType,
               }
             : undefined,
           libraryFilter: input.libraryFilter,
-        });
+        };
+        return assistantService.chat(request);
       }),
 
     /**

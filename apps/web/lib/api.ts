@@ -5,4 +5,5 @@
 
 // 하위 호환성을 위한 re-export
 export * from './api';
-export * from './types';
+// 타입은 @repo/types에서 import하세요
+// export * from './types'; // deprecated

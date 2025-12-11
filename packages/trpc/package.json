@@ -55,6 +55,7 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
+    "@repo/types": "*",
     "@repo/typescript-config": "*",
     "@repo/eslint-config": "*",
     "@types/node": "^22.10.7",

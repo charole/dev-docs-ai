@@ -3,11 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import { ChatOpenAI } from '@langchain/openai';
-import {
-  VersionChange,
-  ChangeType,
-  ChangeCategory,
-} from '../database/entities/version-change.entity';
+import { VersionChange } from '../database/entities/version-change.entity';
+import type { ChangeType, ChangeCategory } from '@repo/types';
 import { Library } from '../database/entities/library.entity';
 import { Document } from '../database/entities/document.entity';
 import { GitHubService } from '../github/github.service';

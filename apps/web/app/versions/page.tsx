@@ -7,10 +7,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { trpcServer } from '../../lib/trpc-server';
-import type { VersionSummary } from '../../lib/types/version';
+import type { VersionSummary } from '@repo/types';
 
 export default async function VersionsPage() {
-  const summaries = (await trpcServer.version.getSummary.query()) as VersionSummary[];
+  const summaries =
+    (await trpcServer.version.getSummary.query()) as VersionSummary[];
 
   return (
     <div className="min-h-screen py-16 px-6">

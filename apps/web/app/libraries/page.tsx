@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { CheckCircle2, ExternalLink, BookOpen } from 'lucide-react';
 import { API_URL } from '../../lib/constants/api';
-import type { Library } from '../../lib/types/library';
+import type { Library } from '@repo/types';
 
 async function getLibraries(): Promise<Library[]> {
   try {
