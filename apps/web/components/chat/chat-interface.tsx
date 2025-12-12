@@ -269,6 +269,12 @@ export function ChatInterface({
     // 중복 제출 방지
     if (!input.trim() || isLoading || isSubmittingRef.current) return;
 
+    // 스트리밍 중이면 기존 요청 취소
+    if (isStreaming && abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      setIsStreaming(false);
+    }
+
     isSubmittingRef.current = true;
     const messageContent = input.trim();
 
@@ -674,14 +680,19 @@ export function ChatInterface({
                 onKeyDown={handleKeyDown}
                 onCompositionStart={() => setIsComposing(true)}
                 onCompositionEnd={() => setIsComposing(false)}
-                placeholder="질문을 입력하세요..."
+                placeholder={
+                  isStreaming
+                    ? '답변을 생성하는 중입니다...'
+                    : '질문을 입력하세요...'
+                }
+                disabled={isStreaming}
                 rows={1}
-                className="w-full resize-none bg-card border border-border rounded-xl px-4 py-3 pr-12 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all"
+                className="w-full resize-none bg-card border border-border rounded-xl px-4 py-3 pr-12 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{ minHeight: '52px', maxHeight: '150px' }}
               />
               <button
                 type="submit"
-                disabled={!input.trim() || isLoading}
+                disabled={!input.trim() || isLoading || isStreaming}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-primary text-white disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
               >
                 {isLoading ? (
