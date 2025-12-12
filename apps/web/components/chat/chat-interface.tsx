@@ -27,6 +27,7 @@ import {
   getSession,
   deleteSession,
 } from '../../lib/api/assistant';
+import { ApiError } from '../../lib/api-error';
 import type { ChatMessage, ChatSession, StreamEvent } from '@repo/types';
 import type { Library } from '@repo/types';
 
@@ -70,6 +71,28 @@ export function ChatInterface({
   useEffect(() => {
     scrollToBottom();
   }, [messages, scrollToBottom]);
+
+  // 메시지 업데이트 헬퍼 함수
+  const updateAssistantMessage = useCallback(
+    (messageId: string, updater: (message: Message) => Partial<Message>) => {
+      setMessages((prev) => {
+        const newMessages = [...prev];
+        const lastMessage = newMessages[newMessages.length - 1];
+        if (
+          lastMessage &&
+          lastMessage.id === messageId &&
+          lastMessage.role === 'assistant'
+        ) {
+          newMessages[newMessages.length - 1] = {
+            ...lastMessage,
+            ...updater(lastMessage),
+          };
+        }
+        return newMessages;
+      });
+    },
+    [],
+  );
 
   // 컴포넌트 언마운트 시 정리
   useEffect(() => {
@@ -174,6 +197,72 @@ export function ChatInterface({
     }
   };
 
+  // 스트리밍 처리 함수
+  const processStream = useCallback(
+    async (
+      reader: ReadableStreamDefaultReader<Uint8Array>,
+      assistantMessageId: string,
+    ) => {
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let currentSources: StreamEvent['sources'] = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          setIsStreaming(false);
+          break;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+
+        // SSE 메시지는 \n\n으로 구분됨
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+
+        for (const eventStr of events) {
+          const lines = eventStr.split('\n');
+          for (const line of lines) {
+            const event = parseStreamEvent(line);
+            if (!event) continue;
+
+            switch (event.type) {
+              case 'session':
+                if (event.sessionId && event.sessionId !== sessionId) {
+                  setSessionId(event.sessionId);
+                  // 세션 생성 후 목록 새로고침 (비동기로 처리)
+                  setTimeout(() => loadSessions(), 100);
+                }
+                break;
+              case 'sources':
+                currentSources = event.sources || [];
+                break;
+              case 'content':
+                if (event.content) {
+                  updateAssistantMessage(assistantMessageId, (msg) => ({
+                    content: msg.content + event.content!,
+                  }));
+                }
+                break;
+              case 'done':
+                setIsStreaming(false);
+                updateAssistantMessage(assistantMessageId, (msg) => ({
+                  isStreaming: false,
+                  id: event.messageId || msg.id,
+                  sources: currentSources,
+                }));
+                loadSessions();
+                break;
+              case 'error':
+                throw new Error(event.error);
+            }
+          }
+        }
+      }
+    },
+    [sessionId, loadSessions, updateAssistantMessage],
+  );
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
 
@@ -221,92 +310,9 @@ export function ChatInterface({
       if (!response.ok) throw new Error('Failed to send message');
 
       const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-
       if (!reader) throw new Error('No reader available');
 
-      let buffer = '';
-      let currentSources: StreamEvent['sources'] = [];
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          setIsStreaming(false); // 스트리밍 종료
-          break;
-        }
-
-        buffer += decoder.decode(value, { stream: true });
-
-        // SSE 메시지는 \n\n으로 구분됨
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
-
-        for (const eventStr of events) {
-          const lines = eventStr.split('\n');
-          for (const line of lines) {
-            const event = parseStreamEvent(line);
-            if (!event) continue;
-
-            switch (event.type) {
-              case 'session':
-                if (event.sessionId && event.sessionId !== sessionId) {
-                  // 세션 ID가 변경되었지만 스트리밍 중이므로 메시지는 로드하지 않음
-                  // (스트리밍 메시지가 덮어씌워지는 것을 방지)
-                  setSessionId(event.sessionId);
-                  // 세션 생성 후 목록 새로고침 (비동기로 처리)
-                  setTimeout(() => loadSessions(), 100);
-                }
-                break;
-              case 'sources':
-                currentSources = event.sources || [];
-                break;
-              case 'content':
-                if (event.content) {
-                  setMessages((prev) => {
-                    const newMessages = [...prev];
-                    const lastMessage = newMessages[newMessages.length - 1];
-                    if (
-                      lastMessage &&
-                      lastMessage.id === assistantMessageId &&
-                      lastMessage.role === 'assistant'
-                    ) {
-                      newMessages[newMessages.length - 1] = {
-                        ...lastMessage,
-                        content: lastMessage.content + event.content,
-                      };
-                    }
-                    return newMessages;
-                  });
-                }
-                break;
-              case 'done':
-                setIsStreaming(false); // 스트리밍 종료
-                setMessages((prev) => {
-                  const newMessages = [...prev];
-                  const lastMessage = newMessages[newMessages.length - 1];
-                  if (
-                    lastMessage &&
-                    lastMessage.id === assistantMessageId &&
-                    lastMessage.role === 'assistant'
-                  ) {
-                    newMessages[newMessages.length - 1] = {
-                      ...lastMessage,
-                      isStreaming: false,
-                      id: event.messageId || lastMessage.id,
-                      sources: currentSources,
-                    };
-                  }
-                  return newMessages;
-                });
-                // 스트리밍 종료 후 세션 목록 새로고침
-                loadSessions();
-                break;
-              case 'error':
-                throw new Error(event.error);
-            }
-          }
-        }
-      }
+      await processStream(reader, assistantMessageId);
     } catch (error) {
       setIsStreaming(false); // 에러 시에도 스트리밍 종료
       if ((error as Error).name === 'AbortError') {
@@ -317,32 +323,17 @@ export function ChatInterface({
       console.error('Chat error:', error);
 
       // ApiError인 경우 사용자 친화적인 메시지 표시
-      let errorMessage = '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.';
-      if (error instanceof Error) {
-        // ApiError의 userMessage 사용
-        if ('userMessage' in error && typeof error.userMessage === 'string') {
-          errorMessage = error.userMessage;
-        } else if (error.message) {
-          errorMessage = error.message;
-        }
-      }
+      const errorMessage =
+        error instanceof ApiError
+          ? error.userMessage || error.message
+          : error instanceof Error
+            ? error.message
+            : '죄송합니다. 오류가 발생했습니다. 다시 시도해주세요.';
 
-      setMessages((prev) => {
-        const newMessages = [...prev];
-        const lastMessage = newMessages[newMessages.length - 1];
-        if (
-          lastMessage &&
-          lastMessage.id === assistantMessageId &&
-          lastMessage.role === 'assistant'
-        ) {
-          newMessages[newMessages.length - 1] = {
-            ...lastMessage,
-            content: errorMessage,
-            isStreaming: false,
-          };
-        }
-        return newMessages;
-      });
+      updateAssistantMessage(assistantMessageId, () => ({
+        content: errorMessage,
+        isStreaming: false,
+      }));
     } finally {
       setIsLoading(false);
       isSubmittingRef.current = false;
