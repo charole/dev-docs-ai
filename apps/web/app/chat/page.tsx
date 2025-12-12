@@ -1,6 +1,8 @@
+'use client';
+
 import { Suspense } from 'react';
 import { ChatInterface } from '../../components/chat/chat-interface';
-import { trpcServer } from '../../lib/trpc-server';
+import { trpc } from '../../lib/trpc';
 import type { Library } from '@repo/types';
 
 function ChatLoading() {
@@ -14,19 +16,20 @@ function ChatLoading() {
   );
 }
 
-function ChatInterfaceWrapper({ libraries }: { libraries: Library[] }) {
+function ChatInterfaceWrapper() {
+  const { data: libraries = [], isLoading } = trpc.assistant.getLibraries.useQuery();
+
+  if (isLoading) {
+    return <ChatLoading />;
+  }
+
   return (
     <Suspense fallback={<ChatLoading />}>
-      <ChatInterface libraries={libraries} />
+      <ChatInterface libraries={libraries as Library[]} />
     </Suspense>
   );
 }
 
-export default async function ChatPage() {
-  const libraries =
-    (await trpcServer.assistant.getLibraries.query()) as Library[];
-
-  return <ChatInterfaceWrapper libraries={libraries} />;
+export default function ChatPage() {
+  return <ChatInterfaceWrapper />;
 }
-
-export const dynamic = 'force-dynamic';
