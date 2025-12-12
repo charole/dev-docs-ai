@@ -439,7 +439,8 @@ export function ChatInterface({
                 >
                   <button
                     onClick={() => handleSessionClick(session.id)}
-                    className="flex-1 text-left truncate"
+                    disabled={isStreaming}
+                    className="flex-1 text-left truncate disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {session.title ||
                       session.messages?.[0]?.content?.substring(0, 30) ||
@@ -447,7 +448,8 @@ export function ChatInterface({
                   </button>
                   <button
                     onClick={(e) => handleDeleteSession(e, session.id)}
-                    className="opacity-0 group-hover:opacity-100 hover:text-destructive transition-opacity p-1"
+                    disabled={isStreaming}
+                    className="opacity-0 group-hover:opacity-100 hover:text-destructive transition-opacity p-1 disabled:opacity-0 disabled:cursor-not-allowed"
                     title="삭제"
                   >
                     <X size={14} />
