@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { flushSync } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -280,32 +279,20 @@ export function ChatInterface({
                   const currentMessageId = streamingMessageIdRef.current;
                   if (!currentMessageId) break;
 
-                  // flushSync를 사용하여 즉시 렌더링 (스트리밍 중 실시간 업데이트)
-                  flushSync(() => {
-                    setMessages((prev) => {
-                      // 새로운 배열 생성 (참조 변경 보장)
-                      const newMessages = prev.map((msg) => {
-                        if (
-                          msg.id === currentMessageId &&
-                          msg.role === 'assistant'
-                        ) {
-                          // 새로운 객체 생성 (참조 변경 보장)
-                          return {
-                            ...msg,
-                            content: msg.content + event.content,
-                          };
-                        }
-                        return msg;
-                      });
-                      return newMessages;
-                    });
-                  });
-                  // 스트리밍 중에는 즉시 스크롤
-                  requestAnimationFrame(() => {
-                    messagesEndRef.current?.scrollIntoView({
-                      behavior: 'auto',
-                      block: 'end',
-                    });
+                  setMessages((prev) => {
+                    const newMessages = [...prev];
+                    const lastMessage = newMessages[newMessages.length - 1];
+                    if (
+                      lastMessage &&
+                      lastMessage.id === currentMessageId &&
+                      lastMessage.role === 'assistant'
+                    ) {
+                      newMessages[newMessages.length - 1] = {
+                        ...lastMessage,
+                        content: lastMessage.content + event.content,
+                      };
+                    }
+                    return newMessages;
                   });
                 }
                 break;
@@ -364,16 +351,20 @@ export function ChatInterface({
       const errorMessageId = streamingMessageIdRef.current;
       if (errorMessageId) {
         setMessages((prev) => {
-          return prev.map((msg) => {
-            if (msg.id === errorMessageId && msg.role === 'assistant') {
-              return {
-                ...msg,
-                content: errorMessage,
-                isStreaming: false,
-              };
-            }
-            return msg;
-          });
+          const newMessages = [...prev];
+          const lastMessage = newMessages[newMessages.length - 1];
+          if (
+            lastMessage &&
+            lastMessage.id === errorMessageId &&
+            lastMessage.role === 'assistant'
+          ) {
+            newMessages[newMessages.length - 1] = {
+              ...lastMessage,
+              content: errorMessage,
+              isStreaming: false,
+            };
+          }
+          return newMessages;
         });
         streamingMessageIdRef.current = null; // ref 초기화
       }
