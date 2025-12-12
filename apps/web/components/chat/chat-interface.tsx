@@ -204,7 +204,6 @@ export function ChatInterface({
     };
 
     const assistantMessageId = `assistant-${Date.now()}`;
-    streamingMessageIdRef.current = assistantMessageId; // ref에 저장
     const assistantMessage: Message = {
       id: assistantMessageId,
       role: 'assistant',
@@ -276,15 +275,12 @@ export function ChatInterface({
                 break;
               case 'content':
                 if (event.content) {
-                  const currentMessageId = streamingMessageIdRef.current;
-                  if (!currentMessageId) break;
-
                   setMessages((prev) => {
                     const newMessages = [...prev];
                     const lastMessage = newMessages[newMessages.length - 1];
                     if (
                       lastMessage &&
-                      lastMessage.id === currentMessageId &&
+                      lastMessage.id === assistantMessageId &&
                       lastMessage.role === 'assistant'
                     ) {
                       newMessages[newMessages.length - 1] = {
@@ -348,26 +344,22 @@ export function ChatInterface({
         }
       }
 
-      const errorMessageId = streamingMessageIdRef.current;
-      if (errorMessageId) {
-        setMessages((prev) => {
-          const newMessages = [...prev];
-          const lastMessage = newMessages[newMessages.length - 1];
-          if (
-            lastMessage &&
-            lastMessage.id === errorMessageId &&
-            lastMessage.role === 'assistant'
-          ) {
-            newMessages[newMessages.length - 1] = {
-              ...lastMessage,
-              content: errorMessage,
-              isStreaming: false,
-            };
-          }
-          return newMessages;
-        });
-        streamingMessageIdRef.current = null; // ref 초기화
-      }
+      setMessages((prev) => {
+        const newMessages = [...prev];
+        const lastMessage = newMessages[newMessages.length - 1];
+        if (
+          lastMessage &&
+          lastMessage.id === assistantMessageId &&
+          lastMessage.role === 'assistant'
+        ) {
+          newMessages[newMessages.length - 1] = {
+            ...lastMessage,
+            content: errorMessage,
+            isStreaming: false,
+          };
+        }
+        return newMessages;
+      });
     } finally {
       setIsLoading(false);
       isSubmittingRef.current = false;
