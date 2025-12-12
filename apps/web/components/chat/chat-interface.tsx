@@ -57,7 +57,6 @@ export function ChatInterface({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isSubmittingRef = useRef(false);
-  const streamingMessageIdRef = useRef<string | null>(null); // 스트리밍 중인 메시지 ID
 
   const scrollToBottom = useCallback(() => {
     // 스트리밍 중일 때는 즉시 스크롤, 아닐 때는 부드럽게
@@ -292,32 +291,28 @@ export function ChatInterface({
                   });
                 }
                 break;
-              case 'done': {
+              case 'done':
                 setIsStreaming(false); // 스트리밍 종료
-                const doneMessageId = streamingMessageIdRef.current;
-                if (doneMessageId) {
-                  setMessages((prev) => {
-                    return prev.map((msg) => {
-                      if (
-                        msg.id === doneMessageId &&
-                        msg.role === 'assistant'
-                      ) {
-                        return {
-                          ...msg,
-                          isStreaming: false,
-                          id: event.messageId || msg.id,
-                          sources: currentSources,
-                        };
-                      }
-                      return msg;
-                    });
-                  });
-                  streamingMessageIdRef.current = null; // ref 초기화
-                }
+                setMessages((prev) => {
+                  const newMessages = [...prev];
+                  const lastMessage = newMessages[newMessages.length - 1];
+                  if (
+                    lastMessage &&
+                    lastMessage.id === assistantMessageId &&
+                    lastMessage.role === 'assistant'
+                  ) {
+                    newMessages[newMessages.length - 1] = {
+                      ...lastMessage,
+                      isStreaming: false,
+                      id: event.messageId || lastMessage.id,
+                      sources: currentSources,
+                    };
+                  }
+                  return newMessages;
+                });
                 // 스트리밍 종료 후 세션 목록 새로고침
                 loadSessions();
                 break;
-              }
               case 'error':
                 throw new Error(event.error);
             }
