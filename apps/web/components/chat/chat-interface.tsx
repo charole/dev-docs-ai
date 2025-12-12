@@ -52,11 +52,14 @@ export function ChatInterface({
   const [showSettings, setShowSettings] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const [isComposing, setIsComposing] = useState(false); // 한글 입력 조합 중 플래그
+  const [streamingContent, setStreamingContent] = useState(''); // 스트리밍 콘텐츠 별도 상태
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isSubmittingRef = useRef(false);
+  const streamingContentRef = useRef(''); // 스트리밍 콘텐츠 누적용 ref
+  const rafIdRef = useRef<number | null>(null); // requestAnimationFrame ID
 
   const scrollToBottom = useCallback(() => {
     // 스트리밍 중일 때는 즉시 스크롤, 아닐 때는 부드럽게
@@ -67,13 +70,16 @@ export function ChatInterface({
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, scrollToBottom]);
+  }, [messages, streamingContent, scrollToBottom]);
 
   // 컴포넌트 언마운트 시 정리
   useEffect(() => {
     return () => {
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
+      }
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
       }
     };
   }, []);
@@ -212,6 +218,10 @@ export function ChatInterface({
       sources: [],
     };
 
+    // 스트리밍 콘텐츠 초기화
+    streamingContentRef.current = '';
+    setStreamingContent('');
+
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
     setInput('');
     setIsLoading(true);
@@ -222,6 +232,19 @@ export function ChatInterface({
       abortControllerRef.current.abort();
     }
     abortControllerRef.current = new AbortController();
+
+    // requestAnimationFrame으로 실시간 렌더링
+    let needsUpdate = false;
+    const updateContent = () => {
+      if (needsUpdate) {
+        setStreamingContent(streamingContentRef.current);
+        needsUpdate = false;
+      }
+      if (isSubmittingRef.current) {
+        rafIdRef.current = requestAnimationFrame(updateContent);
+      }
+    };
+    rafIdRef.current = requestAnimationFrame(updateContent);
 
     try {
       const response = await chat({
@@ -274,25 +297,19 @@ export function ChatInterface({
                 break;
               case 'content':
                 if (event.content) {
-                  setMessages((prev) => {
-                    const newMessages = [...prev];
-                    const lastMessage = newMessages[newMessages.length - 1];
-                    if (
-                      lastMessage &&
-                      lastMessage.id === assistantMessageId &&
-                      lastMessage.role === 'assistant'
-                    ) {
-                      newMessages[newMessages.length - 1] = {
-                        ...lastMessage,
-                        content: lastMessage.content + event.content,
-                      };
-                    }
-                    return newMessages;
-                  });
+                  // ref에 콘텐츠 누적 (배칭 방지)
+                  streamingContentRef.current += event.content;
+                  needsUpdate = true;
                 }
                 break;
               case 'done':
+                // RAF 중지
+                if (rafIdRef.current) {
+                  cancelAnimationFrame(rafIdRef.current);
+                  rafIdRef.current = null;
+                }
                 setIsStreaming(false); // 스트리밍 종료
+                // 최종 메시지 업데이트
                 setMessages((prev) => {
                   const newMessages = [...prev];
                   const lastMessage = newMessages[newMessages.length - 1];
@@ -303,6 +320,7 @@ export function ChatInterface({
                   ) {
                     newMessages[newMessages.length - 1] = {
                       ...lastMessage,
+                      content: streamingContentRef.current,
                       isStreaming: false,
                       id: event.messageId || lastMessage.id,
                       sources: currentSources,
@@ -310,6 +328,7 @@ export function ChatInterface({
                   }
                   return newMessages;
                 });
+                setStreamingContent(''); // 스트리밍 콘텐츠 초기화
                 // 스트리밍 종료 후 세션 목록 새로고침
                 loadSessions();
                 break;
@@ -320,7 +339,14 @@ export function ChatInterface({
         }
       }
     } catch (error) {
+      // RAF 중지
+      if (rafIdRef.current) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
       setIsStreaming(false); // 에러 시에도 스트리밍 종료
+      setStreamingContent('');
+
       if ((error as Error).name === 'AbortError') {
         console.log('Request aborted');
         return;
@@ -621,7 +647,9 @@ export function ChatInterface({
                               },
                             }}
                           >
-                            {message.content}
+                            {message.isStreaming
+                              ? streamingContent
+                              : message.content}
                           </ReactMarkdown>
                           {message.isStreaming && (
                             <span className="inline-block w-2 h-5 bg-primary ml-1 animate-pulse rounded-sm" />

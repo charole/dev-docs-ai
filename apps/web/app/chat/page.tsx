@@ -17,7 +17,8 @@ function ChatLoading() {
 }
 
 function ChatInterfaceWrapper() {
-  const { data: libraries = [], isLoading } = trpc.assistant.getLibraries.useQuery();
+  const { data: libraries = [], isLoading } =
+    trpc.assistant.getLibraries.useQuery();
 
   if (isLoading) {
     return <ChatLoading />;
