@@ -408,7 +408,8 @@ export function ChatInterface({
         <div className="p-4 border-b border-border">
           <button
             onClick={startNewChat}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium rounded-xl border border-border hover:bg-card transition-colors"
+            disabled={isStreaming}
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium rounded-xl border border-border hover:bg-card transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus size={18} />새 대화
           </button>
