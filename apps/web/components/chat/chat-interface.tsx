@@ -20,8 +20,13 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
-import { chat, parseStreamEvent } from '../../lib/api/assistant';
-import { trpc } from '../../lib/trpc';
+import {
+  chat,
+  parseStreamEvent,
+  getSessions,
+  getSession,
+  deleteSession,
+} from '../../lib/api/assistant';
 import type { ChatMessage, ChatSession, StreamEvent } from '@repo/types';
 import type { Library } from '@repo/types';
 
@@ -95,60 +100,55 @@ export function ChatInterface({
   }, [searchParams, libraries]);
 
   // 세션 목록 로드
-  const {
-    data: sessionsData,
-    isLoading: isLoadingSessionsQuery,
-    refetch: refetchSessions,
-  } = trpc.assistant.getSessions.useQuery();
-
-  useEffect(() => {
-    if (sessionsData) {
-      setSessions(sessionsData as ChatSession[]);
-      setIsLoadingSessions(false);
-    } else if (isLoadingSessionsQuery) {
+  const loadSessions = useCallback(async () => {
+    try {
       setIsLoadingSessions(true);
+      const sessionList = await getSessions();
+      setSessions(sessionList);
+    } catch (error) {
+      console.error('Failed to load sessions:', error);
+    } finally {
+      setIsLoadingSessions(false);
     }
-  }, [sessionsData, isLoadingSessionsQuery]);
-
-  const loadSessions = useCallback(() => {
-    setIsLoadingSessions(true);
-    refetchSessions();
-  }, [refetchSessions]);
-
-  // 세션 ID가 변경되면 메시지 로드 (스트리밍 중이 아닐 때만)
-  const { data: sessionData, isLoading: isLoadingSession } =
-    trpc.assistant.getSession.useQuery(
-      { sessionId: sessionId! },
-      {
-        enabled: !!sessionId && !isStreaming,
-      },
-    );
+  }, []);
 
   useEffect(() => {
-    if (!sessionId) {
-      setMessages([]);
-      setIsLoading(false);
-      return;
-    }
+    loadSessions();
+  }, [loadSessions]);
 
-    if (isLoadingSession) {
+  // 세션 메시지 로드
+  const loadSessionMessages = useCallback(async (id: string) => {
+    try {
       setIsLoading(true);
-      return;
-    }
-
-    if (sessionData) {
-      const chatSession = sessionData as ChatSession;
-      if (chatSession.messages) {
+      const session = await getSession(id);
+      if (session.messages) {
         setMessages(
-          chatSession.messages.map((msg) => ({
+          session.messages.map((msg) => ({
             ...msg,
             isStreaming: false,
           })),
         );
       }
+    } catch (error) {
+      console.error('Failed to load session messages:', error);
+    } finally {
       setIsLoading(false);
     }
-  }, [sessionId, sessionData, isLoadingSession, isStreaming]);
+  }, []);
+
+  // 세션 ID가 변경되면 해당 세션의 메시지 로드 (스트리밍 중이 아닐 때만)
+  useEffect(() => {
+    // 스트리밍 중이면 메시지를 로드하지 않음 (스트리밍 메시지가 덮어씌워지는 것을 방지)
+    if (isStreaming) {
+      return;
+    }
+
+    if (sessionId) {
+      loadSessionMessages(sessionId);
+    } else {
+      setMessages([]);
+    }
+  }, [sessionId, isStreaming, loadSessionMessages]);
 
   const startNewChat = () => {
     setSessionId(undefined);
@@ -161,26 +161,17 @@ export function ChatInterface({
     setShowSidebar(false);
   };
 
-  const deleteSessionMutation = trpc.assistant.deleteSession.useMutation();
-
-  useEffect(() => {
-    if (deleteSessionMutation.isSuccess) {
-      loadSessions();
-      if (sessionId) {
-        startNewChat();
-      }
-    }
-  }, [deleteSessionMutation.isSuccess, sessionId, loadSessions]);
-
-  useEffect(() => {
-    if (deleteSessionMutation.isError) {
-      console.error('Failed to delete session:', deleteSessionMutation.error);
-    }
-  }, [deleteSessionMutation.isError, deleteSessionMutation.error]);
-
   const handleDeleteSession = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
-    deleteSessionMutation.mutate({ sessionId: id });
+    try {
+      await deleteSession(id);
+      await loadSessions();
+      if (sessionId === id) {
+        startNewChat();
+      }
+    } catch (error) {
+      console.error('Failed to delete session:', error);
+    }
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
