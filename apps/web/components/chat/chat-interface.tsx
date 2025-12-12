@@ -323,6 +323,21 @@ export function ChatInterface({
       setIsStreaming(false); // 에러 시에도 스트리밍 종료
       if ((error as Error).name === 'AbortError') {
         console.log('Request aborted');
+        // 취소된 경우 빈 assistant 메시지 제거
+        setMessages((prev) => {
+          const newMessages = [...prev];
+          const lastMessage = newMessages[newMessages.length - 1];
+          if (
+            lastMessage &&
+            lastMessage.id === assistantMessageId &&
+            lastMessage.role === 'assistant' &&
+            lastMessage.content === ''
+          ) {
+            // 빈 assistant 메시지만 제거 (사용자 메시지는 유지)
+            return newMessages.slice(0, -1);
+          }
+          return newMessages;
+        });
         return;
       }
 
